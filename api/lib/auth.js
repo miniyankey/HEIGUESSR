@@ -32,7 +32,7 @@ export function verifyToken(token) {
     return null;
   }
   try {
-    return jwt.verify(token, jwtSecret).sub ?? null;
+    return jwt.verify(token, jwtSecret, { algorithms: ["HS256"] }).sub ?? null;
   } catch {
     return null;
   }
