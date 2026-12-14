@@ -199,11 +199,16 @@ Score proposé (à valider par l'équipe) : mauvais étage = 0, sinon
 
 ## Temps réel (wsmini)
 
-- `realtime/index.js` crée un `WSServerPubSub` (ou `WSServerRoomManager` si besoin) démarré dans
-  `bin/start.js` sur le **même serveur HTTP** : `wsServer.start({ server: httpServer, path: '/ws' })`,
-  `origins` = `CORS_ORIGIN`.
-- `authCallback(token)` vérifie le JWT avec `verifyToken` de `lib/auth.js` (le client envoie le
-  token avec `ws.connect(token)`) et renvoie `{ userId }` ou `false`. Ne jamais revérifier un JWT à la main.
+- `realtime/index.js` (fait) : `startRealtime(httpServer)` crée un `WSServerPubSub`, appelé dans
+  `bin/start.js` sur le **même serveur HTTP** qu'Express, chemin `REALTIME_PATH` = `/api/v1/ws` (passe
+  par le proxy Vite). `origins` = `corsOrigins` (`CORS_ORIGIN` + `RENDER_EXTERNAL_URL` sur Render).
+  `publish(channel, message)` (sans effet si le serveur n'est pas démarré), `stopRealtime()`,
+  RPC `whoami` → `{ userId, username }`.
+- `authCallback` = `authenticateClient(token)` : `findUserByToken` de `lib/auth.js` (le client envoie
+  le token avec `ws.connect(token)`), renvoie `{ userId, username }` ou `false` (jeton invalide ou
+  compte supprimé). Ne jamais revérifier un JWT à la main.
+- Tests (`test/realtime.test.js`) : `app.listen(0)` + `startRealtime(server, { origins: '*',
+  logLevel: 'none' })`, client `WSClient` de `wsmini/client` (WebSocket natif de Node).
 - L'API REST reste la source de vérité. Les routes publient les événements **après** l'écriture en
   base (`player.joined`, `player.left`, `game.started`, `round.started`, `guess.submitted` sans
   position, `round.ended` avec résultats, `game.finished`). Clients en lecture seule :
