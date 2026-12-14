@@ -117,7 +117,20 @@ describe("GET /api-docs", () => {
     assert.match(res.text, /swagger-ui/);
   });
 
-  it("is where the root URL redirects", async () => {
-    await supertest(app).get("/").expect(302).expect("Location", "/api-docs");
+});
+
+describe("Web client", () => {
+  it("serves the built client on the root URL", async () => {
+    const res = await supertest(app).get("/").expect(200);
+
+    assert.match(res.text, /HEIGUESSR test client/);
+  });
+
+  it("serves the client's static assets", async () => {
+    await supertest(app).get("/assets/app.js").expect(200).expect("Content-Type", /javascript/);
+  });
+
+  it("does not hide unknown routes behind the client", async () => {
+    await supertest(app).get("/unknown").expect(404, { message: "Not Found" });
   });
 });

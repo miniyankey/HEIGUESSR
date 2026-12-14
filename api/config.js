@@ -1,4 +1,12 @@
+import { fileURLToPath } from "node:url";
+
 export const port = Number(process.env.PORT ?? 3000);
+
+// Built web client (`npm run build` in client/), served by Express in
+// production. In development the client runs on Vite and this folder may not exist.
+export const clientDistDir =
+  process.env.CLIENT_DIST_DIR ??
+  fileURLToPath(new URL("../client/dist", import.meta.url));
 
 // Hides internal error messages from responses in production.
 export const isProduction = process.env.NODE_ENV === "production";
