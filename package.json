@@ -1,5 +1,17 @@
 {
-  "dependencies": {
-    "vue-router": "^5.4.0"
+  "name": "heiguessr",
+  "private": true,
+  "description": "Runs the API and the web client together (development) or as one server (Render)",
+  "scripts": {
+    "install:all": "npm install --prefix api && npm install --prefix client",
+    "dev": "concurrently --names api,client --prefix-colors blue,green \"npm run dev --prefix api\" \"npm run dev --prefix client\"",
+    "build": "npm ci --prefix api && npm ci --prefix client && npm run build --prefix client",
+    "start": "npm start --prefix api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  },
+  "engines": {
+    "node": ">=22.9"
   }
 }

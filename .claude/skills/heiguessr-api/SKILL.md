@@ -91,7 +91,12 @@ pour que les tests branchent leur base en mémoire.
   les métadonnées **depuis Cloudinary**, refuse au-delà de 10 Mo puis enregistre. **Admins seulement.**
 - Toutes les routes sont montées sous **`/api/v1`** dans `app.js` (`apiRouter`) ; les chemins de ce
   skill et d'`openapi.yaml` sont relatifs à ce préfixe. Les tests appellent `/api/v1/...`.
-- `openapi.yaml` servi sur `/api-docs` (`GET /` y redirige). CORS via `CORS_ORIGIN`, en-têtes
+- `app.js` sert aussi le client compilé (`express.static(clientDistDir)`, défaut `../client/dist`,
+  `CLIENT_DIST_DIR` pour changer) : un seul service Render. Sans build, `GET /` redirige vers
+  `/api-docs`. Les tests utilisent un faux build dans `test/fixtures/client-dist/`.
+- `package.json` racine : `npm run dev` (API + Vite via concurrently), `npm run build` / `npm start`
+  (commandes Render).
+- `openapi.yaml` servi sur `/api-docs`. CORS via `CORS_ORIGIN`, en-têtes
   `Location` et `Pagination-*` exposés au navigateur.
 - `bin/start.js` connecte MongoDB puis démarre le serveur ; `app.js` ne se connecte pas.
 - `models/validators.js` → `referenceTo(modelName, message)` : validateur de schéma qui vérifie
