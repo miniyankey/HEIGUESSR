@@ -35,7 +35,8 @@ npm run build
 ```
 
 Variables Vite (`client/.env.local`, non commité) :
-`VITE_API_URL` (ex. `http://localhost:3000`) et `VITE_WS_URL` (ex. `ws://localhost:3000/ws`).
+`VITE_API_URL` (`/api/v1` : même origine, transmis à l'API par le proxy de `vite.config.js`,
+`ws: true` inclus) et `VITE_WS_URL` (ex. `ws://localhost:3000/ws`).
 Ne jamais coder d'URL en dur dans les composants.
 
 ## Organisation des dossiers
@@ -61,7 +62,7 @@ Ne jamais coder d'URL en dur dans les composants.
   `#lobby/<gameId>` : `useHashRoute` ne regarde que la partie avant le `/`). Les liens simples sont
   des `<a href="#...">`.
 - `api/http.js` : `request(path, { method, body, query })` → `{ data, headers }`, préfixe
-  `VITE_API_URL` (défaut `http://localhost:3000`, voir `.env.example`), token, `ApiError` avec
+  `VITE_API_URL` (défaut `/api/v1`, voir `.env.example`), token, `ApiError` avec
   `status`, `message`, `errors` (422). Sur 401 avec token : déconnexion. `readPagination(headers)`.
 - `api/resources.js` : une fonction par route (`login`, `register`, `getMe`).
 - `store/useSession.js` : `session` (`token` dans `localStorage`, `user`), `isLoggedIn`, `isAdmin`,

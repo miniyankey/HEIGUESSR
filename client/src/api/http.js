@@ -1,6 +1,6 @@
 // Single place where the client talks to the API: base URL, JSON, token and errors.
 
-const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:3000').replace(/\/+$/, '')
+const API_URL = (import.meta.env.VITE_API_URL ?? '/api/v1').replace(/\/+$/, '')
 
 let getToken = () => null
 let onUnauthorized = () => {}
@@ -25,7 +25,7 @@ export class ApiError extends Error {
  * `query` values that are undefined, null or '' are left out.
  */
 export async function request(path, { method = 'GET', body, query } = {}) {
-  const url = new URL(API_URL + path)
+  const url = new URL(API_URL + path, window.location.origin)
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined && value !== null && value !== '') {
       url.searchParams.set(key, value)
