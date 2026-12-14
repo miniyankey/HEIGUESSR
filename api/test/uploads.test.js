@@ -37,7 +37,7 @@ describe("POST /uploads/signature", () => {
     const user = await createAdmin();
 
     const res = await supertest(app)
-      .post("/uploads/signature")
+      .post("/api/v1/uploads/signature")
       .set(authHeader(user))
       .expect(200);
 
@@ -55,7 +55,7 @@ describe("POST /uploads/signature", () => {
     const player = await createUser();
 
     const res = await supertest(app)
-      .post("/uploads/signature")
+      .post("/api/v1/uploads/signature")
       .set(authHeader(player))
       .expect(403);
 
@@ -67,11 +67,11 @@ describe("POST /uploads/signature", () => {
     const header = authHeader(admin);
     await admin.deleteOne();
 
-    await supertest(app).post("/uploads/signature").set(header).expect(401);
+    await supertest(app).post("/api/v1/uploads/signature").set(header).expect(401);
   });
 
   it("returns 401 without a token", async () => {
-    const res = await supertest(app).post("/uploads/signature").expect(401);
+    const res = await supertest(app).post("/api/v1/uploads/signature").expect(401);
 
     assert.equal(res.headers["www-authenticate"], "Bearer");
   });
@@ -81,7 +81,7 @@ describe("POST /uploads/signature", () => {
     const expired = jwt.sign({ sub: user.id, exp: 1 }, jwtSecret);
 
     await supertest(app)
-      .post("/uploads/signature")
+      .post("/api/v1/uploads/signature")
       .set("Authorization", `Bearer ${expired}`)
       .expect(401);
   });
@@ -96,7 +96,7 @@ describe("POST /uploads", () => {
     );
 
     const res = await supertest(app)
-      .post("/uploads")
+      .post("/api/v1/uploads")
       .set(authHeader(user))
       .send({ publicId, url: "https://evil.example.com/fake.png", bytes: 1 })
       .expect(201);
@@ -117,7 +117,7 @@ describe("POST /uploads", () => {
     const resource = mock.method(cloudinary.api, "resource", async () => ({}));
 
     await supertest(app)
-      .post("/uploads")
+      .post("/api/v1/uploads")
       .set(authHeader(user))
       .send({ publicId: publicIdOf(other) })
       .expect(422);
@@ -129,7 +129,7 @@ describe("POST /uploads", () => {
     const user = await createAdmin();
 
     await supertest(app)
-      .post("/uploads")
+      .post("/api/v1/uploads")
       .set(authHeader(user))
       .send({ publicId: `heiguessr/${user.id}/../other` })
       .expect(422);
@@ -138,7 +138,7 @@ describe("POST /uploads", () => {
   it("returns 422 when publicId is missing", async () => {
     const user = await createAdmin();
 
-    await supertest(app).post("/uploads").set(authHeader(user)).send({}).expect(422);
+    await supertest(app).post("/api/v1/uploads").set(authHeader(user)).send({}).expect(422);
   });
 
   it("returns 422 and deletes the image when it is too large", async () => {
@@ -150,7 +150,7 @@ describe("POST /uploads", () => {
     const destroy = mock.method(cloudinary.uploader, "destroy", async () => ({}));
 
     await supertest(app)
-      .post("/uploads")
+      .post("/api/v1/uploads")
       .set(authHeader(user))
       .send({ publicId })
       .expect(422);
@@ -169,7 +169,7 @@ describe("POST /uploads", () => {
     const destroy = mock.method(cloudinary.uploader, "destroy", async () => ({}));
 
     await supertest(app)
-      .post("/uploads")
+      .post("/api/v1/uploads")
       .set(authHeader(user))
       .send({ publicId })
       .expect(422);
@@ -184,7 +184,7 @@ describe("POST /uploads", () => {
     });
 
     await supertest(app)
-      .post("/uploads")
+      .post("/api/v1/uploads")
       .set(authHeader(user))
       .send({ publicId: publicIdOf(user) })
       .expect(404);
@@ -201,7 +201,7 @@ describe("POST /uploads", () => {
     mock.method(cloudinary.api, "resource", async () => cloudinaryResource(publicId));
 
     await supertest(app)
-      .post("/uploads")
+      .post("/api/v1/uploads")
       .set(authHeader(user))
       .send({ publicId })
       .expect(409);
@@ -218,7 +218,7 @@ describe("POST /uploads", () => {
     mock.method(console, "error", () => {});
 
     await supertest(app)
-      .post("/uploads")
+      .post("/api/v1/uploads")
       .set(authHeader(user))
       .send({ publicId: publicIdOf(user) })
       .expect(500);
@@ -229,7 +229,7 @@ describe("POST /uploads", () => {
     const resource = mock.method(cloudinary.api, "resource", async () => ({}));
 
     await supertest(app)
-      .post("/uploads")
+      .post("/api/v1/uploads")
       .set(authHeader(player))
       .send({ publicId: publicIdOf(player) })
       .expect(403);
@@ -239,7 +239,7 @@ describe("POST /uploads", () => {
 
   it("returns 401 without a token", async () => {
     await supertest(app)
-      .post("/uploads")
+      .post("/api/v1/uploads")
       .send({ publicId: `heiguessr/${new mongoose.Types.ObjectId()}/${randomUUID()}` })
       .expect(401);
   });

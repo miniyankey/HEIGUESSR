@@ -89,6 +89,8 @@ pour que les tests branchent leur base en mémoire.
   `heiguessr/<userId>/<uuid>` choisi par le serveur, `allowed_formats=jpg,png,webp`,
   `overwrite=false`. `POST /uploads { publicId }` vérifie que l'id appartient à l'utilisateur, lit
   les métadonnées **depuis Cloudinary**, refuse au-delà de 10 Mo puis enregistre. **Admins seulement.**
+- Toutes les routes sont montées sous **`/api/v1`** dans `app.js` (`apiRouter`) ; les chemins de ce
+  skill et d'`openapi.yaml` sont relatifs à ce préfixe. Les tests appellent `/api/v1/...`.
 - `openapi.yaml` servi sur `/api-docs` (`GET /` y redirige). CORS via `CORS_ORIGIN`, en-têtes
   `Location` et `Pagination-*` exposés au navigateur.
 - `bin/start.js` connecte MongoDB puis démarre le serveur ; `app.js` ne se connecte pas.

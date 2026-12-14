@@ -36,11 +36,16 @@ app.use(express.json());
 
 app.get("/", (req, res) => res.redirect("/api-docs"));
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(openApiDocument));
-app.use("/auth", authRouter);
-app.use("/floors", floorsRouter);
-app.use("/spots", spotsRouter);
-app.use("/uploads", uploadsRouter);
-app.use("/users", usersRouter);
+
+// Every resource lives under /api/v1, so the client can reach the API through
+// a same-origin proxy (see client/vite.config.js).
+const apiRouter = express.Router();
+apiRouter.use("/auth", authRouter);
+apiRouter.use("/floors", floorsRouter);
+apiRouter.use("/spots", spotsRouter);
+apiRouter.use("/uploads", uploadsRouter);
+apiRouter.use("/users", usersRouter);
+app.use("/api/v1", apiRouter);
 
 app.use(notFound);
 app.use(errorHandler);

@@ -50,7 +50,7 @@ describe("GET /floors", () => {
     await createFloor({ building: "Cheseaux", level: -1 });
 
     const res = await supertest(app)
-      .get("/floors")
+      .get("/api/v1/floors")
       .set(authHeader(player))
       .expect(200)
       .expect("Content-Type", /json/);
@@ -74,7 +74,7 @@ describe("GET /floors", () => {
     await createFloor({ building: "St-Roch", level: 0 });
 
     const res = await supertest(app)
-      .get("/floors?building=St-Roch")
+      .get("/api/v1/floors?building=St-Roch")
       .set(authHeader(player))
       .expect(200);
 
@@ -87,7 +87,7 @@ describe("GET /floors", () => {
     const target = await createFloor({ level: 1, letters: ["C", "D"] });
 
     const res = await supertest(app)
-      .get("/floors?letter=d")
+      .get("/api/v1/floors?letter=d")
       .set(authHeader(player))
       .expect(200);
 
@@ -101,7 +101,7 @@ describe("GET /floors", () => {
     await createFloor();
 
     const res = await supertest(app)
-      .get("/floors?building=Unknown")
+      .get("/api/v1/floors?building=Unknown")
       .set(authHeader(player))
       .expect(200);
 
@@ -110,13 +110,13 @@ describe("GET /floors", () => {
 
   it("returns 400 when building is given several times", async () => {
     await supertest(app)
-      .get("/floors?building=A&building=B")
+      .get("/api/v1/floors?building=A&building=B")
       .set(authHeader(player))
       .expect(400);
   });
 
   it("returns 401 without a token", async () => {
-    await supertest(app).get("/floors").expect(401);
+    await supertest(app).get("/api/v1/floors").expect(401);
   });
 });
 
@@ -125,7 +125,7 @@ describe("GET /floors/:id", () => {
     const floor = await createFloor({ name: "Étage des salles de cours" });
 
     const res = await supertest(app)
-      .get(`/floors/${floor.id}`)
+      .get(`/api/v1/floors/${floor.id}`)
       .set(authHeader(player))
       .expect(200);
 
@@ -136,7 +136,7 @@ describe("GET /floors/:id", () => {
 
   it("returns 404 for an unknown id", async () => {
     const res = await supertest(app)
-      .get(`/floors/${unknownId()}`)
+      .get(`/api/v1/floors/${unknownId()}`)
       .set(authHeader(player))
       .expect(404);
 
@@ -144,26 +144,26 @@ describe("GET /floors/:id", () => {
   });
 
   it("returns 404 for an invalid id", async () => {
-    await supertest(app).get("/floors/not-an-id").set(authHeader(player)).expect(404);
+    await supertest(app).get("/api/v1/floors/not-an-id").set(authHeader(player)).expect(404);
   });
 
   it("returns 401 without a token", async () => {
     const floor = await createFloor();
 
-    await supertest(app).get(`/floors/${floor.id}`).expect(401);
+    await supertest(app).get(`/api/v1/floors/${floor.id}`).expect(401);
   });
 });
 
 describe("POST /floors", () => {
   it("creates the floor and returns it with a Location header", async () => {
     const res = await supertest(app)
-      .post("/floors")
+      .post("/api/v1/floors")
       .set(authHeader(admin))
       .send({ building: "  Cheseaux ", level: 2, letters: ["D"], name: "Deuxième", plan: plan.id })
       .expect(201)
       .expect("Content-Type", /json/);
 
-    assert.equal(res.headers.location, `/floors/${res.body._id}`);
+    assert.equal(res.headers.location, `/api/v1/floors/${res.body._id}`);
     assert.equal(res.body.building, "Cheseaux");
     assert.equal(res.body.level, 2);
     assert.deepEqual(res.body.letters, ["D"]);
@@ -173,7 +173,7 @@ describe("POST /floors", () => {
 
   it("accepts several letters for zones of one level, uppercased and sorted", async () => {
     const res = await supertest(app)
-      .post("/floors")
+      .post("/api/v1/floors")
       .set(authHeader(admin))
       .send(validFloor({ letters: ["d", " c "] }))
       .expect(201);
@@ -183,7 +183,7 @@ describe("POST /floors", () => {
 
   it("returns 422 for an empty list of letters", async () => {
     const res = await supertest(app)
-      .post("/floors")
+      .post("/api/v1/floors")
       .set(authHeader(admin))
       .send(validFloor({ letters: [] }))
       .expect(422);
@@ -193,7 +193,7 @@ describe("POST /floors", () => {
 
   it("returns 422 for a letter that is not a single letter from A to Z", async () => {
     const res = await supertest(app)
-      .post("/floors")
+      .post("/api/v1/floors")
       .set(authHeader(admin))
       .send(validFloor({ letters: ["C", "AB"] }))
       .expect(422);
@@ -203,7 +203,7 @@ describe("POST /floors", () => {
 
   it("returns 422 when a letter is repeated", async () => {
     const res = await supertest(app)
-      .post("/floors")
+      .post("/api/v1/floors")
       .set(authHeader(admin))
       .send(validFloor({ letters: ["C", "c"] }))
       .expect(422);
@@ -215,7 +215,7 @@ describe("POST /floors", () => {
     await createFloor({ level: 0, letters: ["B", "C"] });
 
     const res = await supertest(app)
-      .post("/floors")
+      .post("/api/v1/floors")
       .set(authHeader(admin))
       .send(validFloor({ level: 1, letters: ["C", "D"] }))
       .expect(409);
@@ -226,14 +226,14 @@ describe("POST /floors", () => {
   it("accepts a letter already used in another building", async () => {
     await createFloor({ building: "St-Roch", level: 1, letters: ["C"] });
 
-    await supertest(app).post("/floors").set(authHeader(admin)).send(validFloor()).expect(201);
+    await supertest(app).post("/api/v1/floors").set(authHeader(admin)).send(validFloor()).expect(201);
   });
 
   it("ignores fields that are not editable", async () => {
     const forcedId = unknownId();
 
     const res = await supertest(app)
-      .post("/floors")
+      .post("/api/v1/floors")
       .set(authHeader(admin))
       .send({ _id: forcedId, ...validFloor() })
       .expect(201);
@@ -243,7 +243,7 @@ describe("POST /floors", () => {
 
   it("returns 422 with a message per missing field", async () => {
     const res = await supertest(app)
-      .post("/floors")
+      .post("/api/v1/floors")
       .set(authHeader(admin))
       .send({})
       .expect(422);
@@ -259,7 +259,7 @@ describe("POST /floors", () => {
 
   it("returns 422 for a building that is not a HEIG-VD building", async () => {
     const res = await supertest(app)
-      .post("/floors")
+      .post("/api/v1/floors")
       .set(authHeader(admin))
       .send(validFloor({ building: "Yverdon-Gare" }))
       .expect(422);
@@ -269,7 +269,7 @@ describe("POST /floors", () => {
 
   it("returns 422 when the level is not an integer", async () => {
     const res = await supertest(app)
-      .post("/floors")
+      .post("/api/v1/floors")
       .set(authHeader(admin))
       .send(validFloor({ level: 1.5 }))
       .expect(422);
@@ -279,7 +279,7 @@ describe("POST /floors", () => {
 
   it("returns 422 when the plan does not reference an existing upload", async () => {
     const res = await supertest(app)
-      .post("/floors")
+      .post("/api/v1/floors")
       .set(authHeader(admin))
       .send(validFloor({ plan: unknownId() }))
       .expect(422);
@@ -289,7 +289,7 @@ describe("POST /floors", () => {
 
   it("returns 422 when the plan is not a valid id", async () => {
     const res = await supertest(app)
-      .post("/floors")
+      .post("/api/v1/floors")
       .set(authHeader(admin))
       .send(validFloor({ plan: "not-an-id" }))
       .expect(422);
@@ -301,7 +301,7 @@ describe("POST /floors", () => {
     await createFloor({ building: "Cheseaux", level: 1 });
 
     const res = await supertest(app)
-      .post("/floors")
+      .post("/api/v1/floors")
       .set(authHeader(admin))
       .send(validFloor({ letters: ["E"] }))
       .expect(409);
@@ -312,7 +312,7 @@ describe("POST /floors", () => {
 
   it("returns 403 for a player", async () => {
     await supertest(app)
-      .post("/floors")
+      .post("/api/v1/floors")
       .set(authHeader(player))
       .send(validFloor())
       .expect(403);
@@ -322,7 +322,7 @@ describe("POST /floors", () => {
 
   it("returns 401 without a token", async () => {
     await supertest(app)
-      .post("/floors")
+      .post("/api/v1/floors")
       .send(validFloor())
       .expect(401);
   });
@@ -334,7 +334,7 @@ describe("PATCH /floors/:id", () => {
     const newPlan = await createUpload(admin);
 
     const res = await supertest(app)
-      .patch(`/floors/${floor.id}`)
+      .patch(`/api/v1/floors/${floor.id}`)
       .set(authHeader(admin))
       .send({ name: "Nouveau nom", plan: newPlan.id })
       .expect(200);
@@ -350,7 +350,7 @@ describe("PATCH /floors/:id", () => {
     const floor = await createFloor({ letters: ["C"] });
 
     const res = await supertest(app)
-      .patch(`/floors/${floor.id}`)
+      .patch(`/api/v1/floors/${floor.id}`)
       .set(authHeader(admin))
       .send({ letters: ["E", "C"] })
       .expect(200);
@@ -362,7 +362,7 @@ describe("PATCH /floors/:id", () => {
     const floor = await createFloor();
 
     await supertest(app)
-      .patch(`/floors/${floor.id}`)
+      .patch(`/api/v1/floors/${floor.id}`)
       .set(authHeader(admin))
       .send({ plan: unknownId() })
       .expect(422);
@@ -374,7 +374,7 @@ describe("PATCH /floors/:id", () => {
     const floor = await createFloor();
 
     const res = await supertest(app)
-      .patch(`/floors/${floor.id}`)
+      .patch(`/api/v1/floors/${floor.id}`)
       .set(authHeader(admin))
       .send({ building: "" })
       .expect(422);
@@ -387,7 +387,7 @@ describe("PATCH /floors/:id", () => {
     const floor = await createFloor({ level: 2 });
 
     await supertest(app)
-      .patch(`/floors/${floor.id}`)
+      .patch(`/api/v1/floors/${floor.id}`)
       .set(authHeader(admin))
       .send({ level: 1 })
       .expect(409);
@@ -395,7 +395,7 @@ describe("PATCH /floors/:id", () => {
 
   it("returns 404 for an unknown floor", async () => {
     await supertest(app)
-      .patch(`/floors/${unknownId()}`)
+      .patch(`/api/v1/floors/${unknownId()}`)
       .set(authHeader(admin))
       .send({ name: "x" })
       .expect(404);
@@ -405,7 +405,7 @@ describe("PATCH /floors/:id", () => {
     const floor = await createFloor({ name: "Original" });
 
     await supertest(app)
-      .patch(`/floors/${floor.id}`)
+      .patch(`/api/v1/floors/${floor.id}`)
       .set(authHeader(player))
       .send({ name: "Hacked" })
       .expect(403);
@@ -419,7 +419,7 @@ describe("DELETE /floors/:id", () => {
     const floor = await createFloor();
 
     const res = await supertest(app)
-      .delete(`/floors/${floor.id}`)
+      .delete(`/api/v1/floors/${floor.id}`)
       .set(authHeader(admin))
       .expect(204);
 
@@ -438,7 +438,7 @@ describe("DELETE /floors/:id", () => {
     });
 
     const res = await supertest(app)
-      .delete(`/floors/${floor.id}`)
+      .delete(`/api/v1/floors/${floor.id}`)
       .set(authHeader(admin))
       .expect(409);
 
@@ -447,13 +447,13 @@ describe("DELETE /floors/:id", () => {
   });
 
   it("returns 404 for an unknown floor", async () => {
-    await supertest(app).delete(`/floors/${unknownId()}`).set(authHeader(admin)).expect(404);
+    await supertest(app).delete(`/api/v1/floors/${unknownId()}`).set(authHeader(admin)).expect(404);
   });
 
   it("returns 403 for a player", async () => {
     const floor = await createFloor();
 
-    await supertest(app).delete(`/floors/${floor.id}`).set(authHeader(player)).expect(403);
+    await supertest(app).delete(`/api/v1/floors/${floor.id}`).set(authHeader(player)).expect(403);
 
     assert.equal(await Floor.countDocuments(), 1);
   });

@@ -74,6 +74,9 @@ requête : le changement prend effet immédiatement, sans nouveau login.
 La documentation de toutes les routes est dans [`openapi.yaml`](./openapi.yaml). Une fois l'API lancée,
 elle est consultable et testable sur [http://localhost:3000/api-docs](http://localhost:3000/api-docs).
 
+Toutes les ressources sont servies sous le préfixe `/api/v1` (par ex. `POST /api/v1/auth/login`) ;
+les chemins de la doc sont relatifs à ce préfixe.
+
 Toute route ajoutée ou modifiée doit y être documentée dans la même PR.
 
 ## Tests
