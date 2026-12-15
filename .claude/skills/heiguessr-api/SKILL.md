@@ -50,6 +50,7 @@ api/
 ├── app.js              # app Express : middlewares, routers, 404, gestionnaire d'erreurs
 ├── bin/start.js        # connexion MongoDB + serveur HTTP + serveur WebSocket
 ├── config.js           # lecture/validation des variables d'environnement
+├── lib/auth.js         # jetons et utilisateur, sans req/res : partagé par REST et WebSocket
 ├── middlewares/        # authenticate, requireAdmin, loaders de ressources, validation
 ├── models/             # schémas Mongoose (un fichier par modèle)
 ├── routes/             # un router par ressource
@@ -67,12 +68,18 @@ pour que les tests branchent leur base en mémoire.
   8 caractères, signalé avec les autres champs invalides en 422 `{ message, errors }`. Doublon en 409.
 - `POST /auth/login` : `{ username, password }` donne `200 { token }`. 422 si champs manquants,
   401 si identifiants invalides.
-- `middlewares/auth.js` :
+- `lib/auth.js` (aucune dépendance à Express, réutilisable par le serveur WS) :
+  - `createToken(userId)` : JWT `{ sub }` valable 7 jours (utilisé par `/auth/login` et `/auth/register`).
+  - `readBearerToken(header)` : jeton d'un en-tête `Bearer <jwt>`, ou `null`.
+  - `verifyToken(token)` : ID de l'utilisateur, ou `null` si absent, invalide ou expiré.
+  - `findUserByToken(token)` : l'utilisateur lu en base, ou `null` (jeton invalide, compte supprimé).
+- `middlewares/auth.js` (s'appuie sur `lib/auth.js`) :
   - `authenticate` : exige `Authorization: Bearer <jwt>` et pose `req.currentUserId`. Sinon 401 avec
     l'en-tête `WWW-Authenticate: Bearer`.
   - `loadCurrentUser` : charge `req.currentUser` depuis la base (401 si le compte n'existe plus).
   - `requireAdmin` : 403 si `req.currentUser.role !== "admin"`. Le rôle n'est **pas** dans le JWT.
   - `authenticateAdmin` = `[authenticate, loadCurrentUser, requireAdmin]` pour les routes admin.
+  - `isAdmin(user)` : la règle utilisée par `requireAdmin`, réutilisable hors Express.
 - `GET /users/me` (`routes/users.js`) : profil avec `role`.
 - `User.role` : `player` (défaut) ou `admin`, modifiable seulement par `npm run set-role -- <username> <role>`
   (`scripts/set-role.js`). `/auth/register` ignore un `role` envoyé.
@@ -89,7 +96,14 @@ pour que les tests branchent leur base en mémoire.
   `heiguessr/<userId>/<uuid>` choisi par le serveur, `allowed_formats=jpg,png,webp`,
   `overwrite=false`. `POST /uploads { publicId }` vérifie que l'id appartient à l'utilisateur, lit
   les métadonnées **depuis Cloudinary**, refuse au-delà de 10 Mo puis enregistre. **Admins seulement.**
-- `openapi.yaml` servi sur `/api-docs` (`GET /` y redirige). CORS via `CORS_ORIGIN`, en-têtes
+- Toutes les routes sont montées sous **`/api/v1`** dans `app.js` (`apiRouter`) ; les chemins de ce
+  skill et d'`openapi.yaml` sont relatifs à ce préfixe. Les tests appellent `/api/v1/...`.
+- `app.js` sert aussi le client compilé (`express.static(clientDistDir)`, défaut `../client/dist`,
+  `CLIENT_DIST_DIR` pour changer) : un seul service Render. Sans build, `GET /` redirige vers
+  `/api-docs`. Les tests utilisent un faux build dans `test/fixtures/client-dist/`.
+- `package.json` racine : `npm run dev` (API + Vite via concurrently), `npm run build` / `npm start`
+  (commandes Render).
+- `openapi.yaml` servi sur `/api-docs`. CORS via `CORS_ORIGIN`, en-têtes
   `Location` et `Pagination-*` exposés au navigateur.
 - `bin/start.js` connecte MongoDB puis démarre le serveur ; `app.js` ne se connecte pas.
 - `models/validators.js` → `referenceTo(modelName, message)` : validateur de schéma qui vérifie
@@ -185,11 +199,16 @@ Score proposé (à valider par l'équipe) : mauvais étage = 0, sinon
 
 ## Temps réel (wsmini)
 
-- `realtime/index.js` crée un `WSServerPubSub` (ou `WSServerRoomManager` si besoin) démarré dans
-  `bin/start.js` sur le **même serveur HTTP** : `wsServer.start({ server: httpServer, path: '/ws' })`,
-  `origins` = `CORS_ORIGIN`.
-- `authCallback(token)` vérifie le JWT (le client envoie le token avec `ws.connect(token)`) et
-  renvoie `{ userId }` ou `false`.
+- `realtime/index.js` (fait) : `startRealtime(httpServer)` crée un `WSServerPubSub`, appelé dans
+  `bin/start.js` sur le **même serveur HTTP** qu'Express, chemin `REALTIME_PATH` = `/api/v1/ws` (passe
+  par le proxy Vite). `origins` = `corsOrigins` (`CORS_ORIGIN` + `RENDER_EXTERNAL_URL` sur Render).
+  `publish(channel, message)` (sans effet si le serveur n'est pas démarré), `stopRealtime()`,
+  RPC `whoami` → `{ userId, username }`.
+- `authCallback` = `authenticateClient(token)` : `findUserByToken` de `lib/auth.js` (le client envoie
+  le token avec `ws.connect(token)`), renvoie `{ userId, username }` ou `false` (jeton invalide ou
+  compte supprimé). Ne jamais revérifier un JWT à la main.
+- Tests (`test/realtime.test.js`) : `app.listen(0)` + `startRealtime(server, { origins: '*',
+  logLevel: 'none' })`, client `WSClient` de `wsmini/client` (WebSocket natif de Node).
 - L'API REST reste la source de vérité. Les routes publient les événements **après** l'écriture en
   base (`player.joined`, `player.left`, `game.started`, `round.started`, `guess.submitted` sans
   position, `round.ended` avec résultats, `game.finished`). Clients en lecture seule :

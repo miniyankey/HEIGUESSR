@@ -22,7 +22,7 @@ info:
     - `500 Internal Server Error` can happen on any request and is not documented per route.
 
 servers:
-  - url: http://localhost:3000
+  - url: http://localhost:3000/api/v1
     description: Local development
 
 tags:

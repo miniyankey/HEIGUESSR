@@ -11,7 +11,7 @@ describe("GET /users/me", () => {
     const user = await createUser({ username: "alice", firstname: "Alice" });
 
     const res = await supertest(app)
-      .get("/users/me")
+      .get("/api/v1/users/me")
       .set(authHeader(user))
       .expect(200)
       .expect("Content-Type", /json/);
@@ -27,13 +27,13 @@ describe("GET /users/me", () => {
   it("tells an admin they are admin", async () => {
     const admin = await createAdmin();
 
-    const res = await supertest(app).get("/users/me").set(authHeader(admin)).expect(200);
+    const res = await supertest(app).get("/api/v1/users/me").set(authHeader(admin)).expect(200);
 
     assert.equal(res.body.role, "admin");
   });
 
   it("returns 401 without a token", async () => {
-    const res = await supertest(app).get("/users/me").expect(401);
+    const res = await supertest(app).get("/api/v1/users/me").expect(401);
 
     assert.equal(res.headers["www-authenticate"], "Bearer");
   });
@@ -43,7 +43,7 @@ describe("GET /users/me", () => {
     const header = authHeader(user);
     await user.deleteOne();
 
-    const res = await supertest(app).get("/users/me").set(header).expect(401);
+    const res = await supertest(app).get("/api/v1/users/me").set(header).expect(401);
 
     assert.equal(res.body.message, "Your account no longer exists");
   });

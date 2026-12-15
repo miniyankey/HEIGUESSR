@@ -21,7 +21,7 @@ const validRegistration = {
 describe("POST /auth/register", () => {
   it("creates the user and returns a token for them", async () => {
     const res = await supertest(app)
-      .post("/auth/register")
+      .post("/api/v1/auth/register")
       .send(validRegistration)
       .expect(201)
       .expect("Content-Type", /json/);
@@ -36,7 +36,7 @@ describe("POST /auth/register", () => {
 
   it("ignores a role sent by the client: new users are players", async () => {
     await supertest(app)
-      .post("/auth/register")
+      .post("/api/v1/auth/register")
       .send({ ...validRegistration, role: "admin" })
       .expect(201);
 
@@ -45,7 +45,7 @@ describe("POST /auth/register", () => {
   });
 
   it("returns 422 with a message per missing required field", async () => {
-    const res = await supertest(app).post("/auth/register").send({}).expect(422);
+    const res = await supertest(app).post("/api/v1/auth/register").send({}).expect(422);
 
     assert.equal(res.body.message, "Validation failed");
     assert.deepEqual(Object.keys(res.body.errors).sort(), [
@@ -58,7 +58,7 @@ describe("POST /auth/register", () => {
 
   it("returns 422 for a short password together with other invalid fields", async () => {
     const res = await supertest(app)
-      .post("/auth/register")
+      .post("/api/v1/auth/register")
       .send({ ...validRegistration, username: "a!", password: "short" })
       .expect(422);
 
@@ -69,7 +69,7 @@ describe("POST /auth/register", () => {
 
   it("returns 422 for an invalid email", async () => {
     const res = await supertest(app)
-      .post("/auth/register")
+      .post("/api/v1/auth/register")
       .send({ ...validRegistration, email: "not-an-email" })
       .expect(422);
 
@@ -80,7 +80,7 @@ describe("POST /auth/register", () => {
     await createUser({ username: "alice_42" });
 
     const res = await supertest(app)
-      .post("/auth/register")
+      .post("/api/v1/auth/register")
       .send(validRegistration)
       .expect(409);
 
@@ -92,7 +92,7 @@ describe("POST /auth/register", () => {
     await createUser({ email: "alice@example.com" });
 
     const res = await supertest(app)
-      .post("/auth/register")
+      .post("/api/v1/auth/register")
       .send(validRegistration)
       .expect(409);
 
@@ -101,7 +101,7 @@ describe("POST /auth/register", () => {
 
   it("returns 400 for a malformed JSON body", async () => {
     await supertest(app)
-      .post("/auth/register")
+      .post("/api/v1/auth/register")
       .set("Content-Type", "application/json")
       .send('{"username": ')
       .expect(400);
@@ -113,7 +113,7 @@ describe("POST /auth/login", () => {
     const user = await createUser({ username: "bob" });
 
     const res = await supertest(app)
-      .post("/auth/login")
+      .post("/api/v1/auth/login")
       .send({ username: "bob", password: DEFAULT_PASSWORD })
       .expect(200)
       .expect("Content-Type", /json/);
@@ -128,7 +128,7 @@ describe("POST /auth/login", () => {
     await createUser({ username: "bob" });
 
     const res = await supertest(app)
-      .post("/auth/login")
+      .post("/api/v1/auth/login")
       .send({ username: "bob", password: "wrong-password" })
       .expect(401);
 
@@ -138,7 +138,7 @@ describe("POST /auth/login", () => {
 
   it("returns 401 for an unknown username", async () => {
     const res = await supertest(app)
-      .post("/auth/login")
+      .post("/api/v1/auth/login")
       .send({ username: "nobody", password: DEFAULT_PASSWORD })
       .expect(401);
 
@@ -146,10 +146,10 @@ describe("POST /auth/login", () => {
   });
 
   it("returns 422 when the password is missing", async () => {
-    await supertest(app).post("/auth/login").send({ username: "bob" }).expect(422);
+    await supertest(app).post("/api/v1/auth/login").send({ username: "bob" }).expect(422);
   });
 
   it("returns 422 when the body is empty", async () => {
-    await supertest(app).post("/auth/login").expect(422);
+    await supertest(app).post("/api/v1/auth/login").expect(422);
   });
 });

@@ -1,7 +1,6 @@
 import express from "express";
 import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
-import { jwtSecret } from "../config.js";
+import { createToken } from "../lib/auth.js";
 import User from "../models/user.js";
 
 const router = express.Router();
@@ -19,9 +18,7 @@ router.post("/login", async function (req, res) {
   if (!valid) {
     return res.status(401).send({ message: "Invalid name or password" });
   }
-  const payload = { sub: user.id }; // user.id is the ID as a string
-  const token = jwt.sign(payload, jwtSecret, { expiresIn: "7d" });
-  res.send({ token });
+  res.send({ token: createToken(user.id) });
 });
 
 export const MIN_PASSWORD_LENGTH = 8;
@@ -45,8 +42,7 @@ router.post("/register", async function (req, res) {
   user.hash = await bcrypt.hash(password, 10);
   await user.save();
 
-  const token = jwt.sign({ sub: user.id }, jwtSecret, { expiresIn: "7d" });
-  res.status(201).send({ token });
+  res.status(201).send({ token: createToken(user.id) });
 });
 
 export default router;

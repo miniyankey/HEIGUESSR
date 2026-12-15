@@ -26,7 +26,7 @@ Mettre à jour ce fichier quand un critère avance.
 | Critère | État | Notes |
 | --- | --- | --- |
 | Code sur GitHub | ✅ | `miniyankey/HEIGUESSR` |
-| Déployé sur Render | ❌ | web service `api/`, `npm start`, variables d'env dans Render, HTTP + WS sur `PORT` |
+| Déployé sur Render | ❌ | un web service à la racine du dépôt : build `npm run build`, start `npm start` (API + client compilé), variables d'env dans Render, HTTP + WS sur `PORT` |
 
 ## Documentation
 

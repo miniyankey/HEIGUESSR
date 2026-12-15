@@ -35,7 +35,9 @@ npm run build
 ```
 
 Variables Vite (`client/.env.local`, non commité) :
-`VITE_API_URL` (ex. `http://localhost:3000`) et `VITE_WS_URL` (ex. `ws://localhost:3000/ws`).
+`VITE_API_URL` (`/api/v1` : même origine, transmis à l'API par le proxy de `vite.config.js`,
+`ws: true` inclus) et `VITE_WS_URL` (optionnelle : par défaut `ws(s)://<page>/api/v1/ws`, dérivée
+de `VITE_API_URL`).
 Ne jamais coder d'URL en dur dans les composants.
 
 ## Organisation des dossiers
@@ -61,7 +63,7 @@ Ne jamais coder d'URL en dur dans les composants.
   `#lobby/<gameId>` : `useHashRoute` ne regarde que la partie avant le `/`). Les liens simples sont
   des `<a href="#...">`.
 - `api/http.js` : `request(path, { method, body, query })` → `{ data, headers }`, préfixe
-  `VITE_API_URL` (défaut `http://localhost:3000`, voir `.env.example`), token, `ApiError` avec
+  `VITE_API_URL` (défaut `/api/v1`, voir `.env.example`), token, `ApiError` avec
   `status`, `message`, `errors` (422). Sur 401 avec token : déconnexion. `readPagination(headers)`.
 - `api/resources.js` : une fonction par route (`login`, `getMe`, `listFloors`, `listSpots`…,
   `uploadImage(file)` pour le flux Cloudinary complet) et `BUILDINGS` (même liste que l'API).
@@ -125,8 +127,10 @@ Formats acceptés : jpg, png, webp, 10 Mo max (`accept="image/jpeg,image/png,ima
 
 ## Temps réel (wsmini)
 
-- Une connexion `WSClient(VITE_WS_URL)` partagée (`realtime/`), ouverte après le login avec
-  `await ws.connect(token)`, fermée au logout.
+- `api/realtime.js` gère **une** connexion `WSClient` partagée : `const ws = await
+  connectRealtime(session.token)` (réutilise la connexion ouverte, rejette si le token est refusé),
+  `disconnectRealtime()` appelé par `logout()`. Ne jamais créer d'autre `WSClient`.
+- Test de connexion : `await ws.rpc('whoami')` → `{ userId, username }`.
 - S'abonner au canal de la partie en entrant dans le lobby, se désabonner en le quittant
   (`onUnmounted`). Les messages ne font que **mettre à jour un store `store/game.js`** (à créer, `reactive`). Les composants
   réagissent au store.

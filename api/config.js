@@ -1,4 +1,12 @@
+import { fileURLToPath } from "node:url";
+
 export const port = Number(process.env.PORT ?? 3000);
+
+// Built web client (`npm run build` in client/), served by Express in
+// production. In development the client runs on Vite and this folder may not exist.
+export const clientDistDir =
+  process.env.CLIENT_DIST_DIR ??
+  fileURLToPath(new URL("../client/dist", import.meta.url));
 
 // Hides internal error messages from responses in production.
 export const isProduction = process.env.NODE_ENV === "production";
@@ -46,10 +54,12 @@ for (const name of [
   }
 }
 
-// Comma-separated list of origins allowed to call the API from a browser.
-export const corsOrigins = (
-  process.env.CORS_ORIGIN ?? "http://localhost:5173,http://127.0.0.1:5173"
-)
-  .split(",")
+// Comma-separated list of origins allowed to call the API from a browser,
+// used for CORS and for the WebSocket handshake. On Render, the service's own
+// URL is added: the client it serves connects to the WebSocket from there.
+export const corsOrigins = [
+  ...(process.env.CORS_ORIGIN ?? "http://localhost:5173,http://127.0.0.1:5173").split(","),
+  process.env.RENDER_EXTERNAL_URL ?? "",
+]
   .map((origin) => origin.trim())
   .filter(Boolean);
