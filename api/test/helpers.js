@@ -6,6 +6,7 @@ import mongoose from "mongoose";
 import { jwtSecret } from "../config.js";
 import Upload from "../models/upload.js";
 import User from "../models/user.js";
+import Game from "../models/game.js";
 
 /**
  * Gives the current test file its own empty in-memory MongoDB: started once
@@ -79,4 +80,8 @@ export function createUpload(owner, properties = {}) {
     owner: owner.id,
     ...properties,
   });
+}
+
+export async function createGame(host, properties = {}) {
+  return Game.create({ host: host.id, players: [host.id], ...properties });
 }
