@@ -43,6 +43,11 @@ export function startRealtime(httpServer, { origins = corsOrigins, logLevel = "i
   return wsServer;
 }
 
+/** The running WebSocket server, or null when it is not started (tests of the REST routes). */
+export function getRealtimeServer() {
+  return wsServer;
+}
+
 /** Closes every connection and stops the WebSocket server. */
 export function stopRealtime() {
   wsServer?.close();
