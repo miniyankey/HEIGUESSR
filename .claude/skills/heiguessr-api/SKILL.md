@@ -51,6 +51,7 @@ api/
 ├── bin/start.js        # connexion MongoDB + serveur HTTP + serveur WebSocket
 ├── config.js           # lecture/validation des variables d'environnement
 ├── lib/auth.js         # jetons et utilisateur, sans req/res : partagé par REST et WebSocket
+├── lib/game-view.js    # ce qu'un client a le droit de voir d'une partie (jamais la réponse)
 ├── middlewares/        # authenticate, requireAdmin, loaders de ressources, validation
 ├── models/             # schémas Mongoose (un fichier par modèle)
 ├── routes/             # un router par ressource
@@ -122,11 +123,37 @@ pour que les tests branchent leur base en mémoire.
   `createdBy` posé par le serveur. **Toutes les routes admin** (le spot contient la réponse).
   `GET /spots?floor=&building=&page=&pageSize=` paginé, plus récent d'abord, `floor` et `image`
   peuplés. `POST` (201 + `Location`), `PATCH`, `DELETE` (204).
+- `models/game.js` : `code` (6 car. A-Z0-9, unique, généré côté serveur, immuable), `status`
+  (`GAME_STATUSES` : waiting, playing, finished ; défaut `waiting`), `host` et `players` → User
+  (`referenceTo` ; host inclus dans `players`, sans doublon, au plus `MAX_PLAYERS`), `roundCount`
+  (entier 1-10, défaut 5), `currentRound` (index 0-based, défaut 0), `rounds: [{ spot, startedAt }]`
+  (vide tant que la partie n'est pas démarrée ; `spot` → Spot avec `referenceTo`). Méthodes
+  `hasPlayer(userId)` et `isHost(userId)`. Statique `Game.createWithUniqueCode(fields)` : crée la
+  partie et retente jusqu'à 3 fois quand le `code` généré existe déjà (11000 sur `code`), pour ne
+  pas renvoyer au client un 409 dont il n'est pas responsable. Les noms de champs sont un contrat
+  partagé avec `Guess` : ne pas les renommer.
+- `routes/games.js` : toutes les routes exigent `authenticate`. `POST /games { roundCount? }`
+  (201 + `Location` ; l'appelant devient `host` et premier joueur ; `host`, `players`, `code` et
+  `status` ne viennent jamais du client), `GET /games?status=&code=&page=&pageSize=` (paginé, plus
+  récent d'abord ; seulement les parties dont on est joueur, sauf `?code=` qui cherche une partie par
+  son code, sans tenir compte de la casse ; 400 si `status` ou `code` invalide ou répété),
+  `GET /games/:id` (joueurs de la partie seulement : 403 sinon, 404 si inconnue ou id invalide).
+- `middlewares/games.js` : `loadGame` (charge `req.game`, 404 sinon), `requireGamePlayer` (403 si
+  `req.currentUserId` n'est pas dans `players`) et `requireGameHost` (403 si ce n'est pas le `host`).
+  À placer après `authenticate` et `loadGame`. Réutilisables par toutes les routes de parties et de
+  guesses.
+- `lib/game-view.js` : ce qu'un client a le droit de voir d'une partie. `withoutRounds(game)` retire
+  `rounds` (il liste tous les spots, donc les réponses) ; `presentGame(game)`, pour
+  `GET /games/:id`, ajoute les pseudos des joueurs (`players: [{ _id, username }]`, jamais l'e-mail)
+  et `currentSpot` (`{ image: { url, width, height } }` du round en cours quand la partie est
+  `playing`, sinon `null`). Ne jamais renvoyer `rounds` ni la `position` d'un spot à un joueur :
+  toute réponse contenant une partie passe par ces fonctions.
 - `middlewares/resources.js` : `loadDocument(Model, key, message)` (charge `req[key]` depuis
   `:id`, 404 sinon), `pickFields(body, fields)` (liste blanche), `optionalQueryString` et
   `optionalQueryId` (400 si répété ou id invalide). À utiliser pour chaque nouvelle ressource.
 - Tests : `test/helpers.js` (`useTestDatabase`, `createUser`, `createAdmin`, `createUpload`,
-  `tokenFor`, `authHeader`), un fichier `*.test.js` par router / middleware.
+  `createGame(host, properties)`, `tokenFor`, `authHeader`), un fichier `*.test.js` par router /
+  middleware.
 
 ## Modèle de domaine (cible)
 
@@ -231,5 +258,5 @@ Score proposé (à valider par l'équipe) : mauvais étage = 0, sinon
   pas via d'autres routes.
 - Pour chaque route : cas de succès **et** erreurs (401, 403, 404, 409, 422). Vérifier le statut,
   les en-têtes utiles (`Location`, pagination) et le corps, et l'état en base si nécessaire.
-- Reproductible : pas d'ordre entre fichiers, pas de dates ni d'aléatoire non contrôlés (mock du
-  générateur de `code` si nécessaire).
+- Reproductible : pas d'ordre entre fichiers, pas de dates ni d'aléatoire non contrôlés (les tests
+  de collision de `code` mockent `crypto.randomInt` avec `t.mock.method`).
