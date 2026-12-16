@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import app from "../app.js";
 import { databaseUrl, port } from "../config.js";
+import { openActiveGameChannels } from "../realtime/games.js";
 import { REALTIME_PATH, startRealtime } from "../realtime/index.js";
 
 // The database connection lives here (not in app.js) so tests can connect
@@ -18,3 +19,5 @@ const server = app.listen(port, function (error) {
 });
 
 startRealtime(server);
+// After a restart, players of running games can subscribe to them again.
+await openActiveGameChannels();

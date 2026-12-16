@@ -55,7 +55,7 @@ api/
 ├── middlewares/        # authenticate, requireAdmin, loaders de ressources, validation
 ├── models/             # schémas Mongoose (un fichier par modèle)
 ├── routes/             # un router par ressource
-├── realtime/           # serveur wsmini + fonctions de publication
+├── realtime/           # index.js : serveur wsmini ; games.js : un canal par partie
 ├── openapi.yaml        # documentation
 └── test/               # tests node:test (un fichier par router)
 ```
@@ -138,6 +138,14 @@ pour que les tests branchent leur base en mémoire.
   récent d'abord ; seulement les parties dont on est joueur, sauf `?code=` qui cherche une partie par
   son code, sans tenir compte de la casse ; 400 si `status` ou `code` invalide ou répété),
   `GET /games/:id` (joueurs de la partie seulement : 403 sinon, 404 si inconnue ou id invalide).
+  `PATCH /games/:id { status: "playing" }` (**host** seulement, sinon 403) démarre la partie : 422 si
+  `status` manque ou vaut autre chose que `playing` ; 409 si la partie n'est plus `waiting` ou s'il y
+  a moins de spots que `roundCount` ; tirage de `roundCount` spots **distincts** avec `$sample`
+  (re-tirage si `$sample` renvoie un doublon), `rounds[0].startedAt` posé, `currentRound = 0` ;
+  écriture atomique `findOneAndUpdate({ _id, status: "waiting" })` (deux démarrages simultanés → un
+  seul réussit, l'autre 409) ; renvoie `presentGame` et publie `game.started`.
+  `DELETE /games/:id` (**host** seulement) : 204 si `waiting`, sinon 409 (`deleteOne` conditionnel,
+  atomique) ; publie `game.deleted` puis ferme le canal.
 - `middlewares/games.js` : `loadGame` (charge `req.game`, 404 sinon), `requireGamePlayer` (403 si
   `req.currentUserId` n'est pas dans `players`) et `requireGameHost` (403 si ce n'est pas le `host`).
   À placer après `authenticate` et `loadGame`. Réutilisables par toutes les routes de parties et de
@@ -152,7 +160,8 @@ pour que les tests branchent leur base en mémoire.
   `:id`, 404 sinon), `pickFields(body, fields)` (liste blanche), `optionalQueryString` et
   `optionalQueryId` (400 si répété ou id invalide). À utiliser pour chaque nouvelle ressource.
 - Tests : `test/helpers.js` (`useTestDatabase`, `createUser`, `createAdmin`, `createUpload`,
-  `createGame(host, properties)`, `tokenFor`, `authHeader`), un fichier `*.test.js` par router /
+  `createGame(host, properties)`, `createSpots(count)`, `tokenFor`, `authHeader`), un fichier
+  `*.test.js` par router /
   middleware.
 
 ## Modèle de domaine (cible)
@@ -229,19 +238,28 @@ Score proposé (à valider par l'équipe) : mauvais étage = 0, sinon
 - `realtime/index.js` (fait) : `startRealtime(httpServer)` crée un `WSServerPubSub`, appelé dans
   `bin/start.js` sur le **même serveur HTTP** qu'Express, chemin `REALTIME_PATH` = `/api/v1/ws` (passe
   par le proxy Vite). `origins` = `corsOrigins` (`CORS_ORIGIN` + `RENDER_EXTERNAL_URL` sur Render).
-  `publish(channel, message)` (sans effet si le serveur n'est pas démarré), `stopRealtime()`,
-  RPC `whoami` → `{ userId, username }`.
+  `publish(channel, message)` (sans effet si le serveur n'est pas démarré), `getRealtimeServer()`,
+  `stopRealtime()`, RPC `whoami` → `{ userId, username }`.
+- `realtime/games.js` (fait) : un canal `game-<gameId>` par partie (`gameChannel(id)`),
+  `usersCanPub: false`. Le `hookSub` de wsmini est **synchrone** (pas d'accès à la base) : les
+  joueurs autorisés sont gardés en mémoire par `openGameChannel(game)`, à rappeler **à chaque
+  changement de `players`** (créer, rejoindre, quitter). `publishGameEvent(game, type, data)` met
+  à jour le canal puis publie `{ type, gameId, ...data }` ; `closeGameChannel(gameId)` à la
+  suppression. `openActiveGameChannels()` (appelé dans `bin/start.js`) rouvre les canaux des parties
+  `waiting` / `playing` après un redémarrage. Tout est sans effet si le serveur WS n'est pas démarré
+  (tests REST). Les événements publiés sont listés dans la description de `openapi.yaml`.
 - `authCallback` = `authenticateClient(token)` : `findUserByToken` de `lib/auth.js` (le client envoie
   le token avec `ws.connect(token)`), renvoie `{ userId, username }` ou `false` (jeton invalide ou
   compte supprimé). Ne jamais revérifier un JWT à la main.
 - Tests (`test/realtime.test.js`) : `app.listen(0)` + `startRealtime(server, { origins: '*',
   logLevel: 'none' })`, client `WSClient` de `wsmini/client` (WebSocket natif de Node).
 - L'API REST reste la source de vérité. Les routes publient les événements **après** l'écriture en
-  base (`player.joined`, `player.left`, `game.started`, `round.started`, `guess.submitted` sans
-  position, `round.ended` avec résultats, `game.finished`). Clients en lecture seule :
-  `usersCanPub: false`. `hookSub` refuse un client qui n'est pas joueur de la partie.
-- Les routes appellent une fonction `publishGameEvent(gameId, type, data)`, qui est mockée dans les
-  tests.
+  base : `game.started` (avec la partie de `presentGame`) et `game.deleted` (faits) ; à venir
+  `player.joined`, `player.left`, `round.started`, `guess.submitted` sans position, `round.ended`
+  avec résultats, `game.finished`. Ne jamais mettre la `position` d'un spot dans un événement.
+- Tests : les tests REST n'ont pas de serveur WS (publication sans effet). Les événements se testent
+  dans `test/realtime.test.js` : un client s'abonne au canal (attendre la confirmation de `sub`),
+  une seule requête REST via `supertest(app)`, puis on vérifie le message reçu.
 
 ## Tests (node:test)
 
@@ -252,7 +270,7 @@ Score proposé (à valider par l'équipe) : mauvais étage = 0, sinon
   vidées avant chaque test, arrêt à la fin. Aucune dépendance au `.env` local, au réseau ou à Cloudinary.
 - Un middleware partagé se teste via une petite app Express de test (voir `test/middlewares.test.js`).
 - Cloudinary : `mock.method(cloudinary.api, 'resource', ...)` et
-  `mock.method(cloudinary.uploader, 'destroy', ...)`. Temps réel : mock de `publishGameEvent`.
+  `mock.method(cloudinary.uploader, 'destroy', ...)`. Temps réel : voir « Temps réel » ci-dessus.
 - **Un test = une seule requête REST** testée. Les données nécessaires sont créées directement
   avec les modèles Mongoose (helpers `createUser`, `createAdmin`, `tokenFor(user)`, `createGame`…),
   pas via d'autres routes.
