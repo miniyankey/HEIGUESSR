@@ -137,6 +137,34 @@ describe("Game channels", () => {
     assert.ok(!JSON.stringify(message).includes("position"));
   });
 
+  it("sends guess.submitted to the players, without the position or the score", async (t) => {
+    const host = await createUser();
+    const player = await createUser();
+    const [spot] = await createSpots(1);
+    const game = await createGame(host, {
+      players: [host.id, player.id],
+      roundCount: 1,
+      status: "playing",
+      rounds: [{ spot: spot.id, startedAt: new Date() }],
+    });
+    openGameChannel(game);
+    const client = await connect(t, tokenFor(host));
+    const { nextMessage } = await subscribeForNextMessage(client, gameChannel(game.id));
+
+    await supertest(app)
+      .post(`/api/v1/games/${game.id}/guesses`)
+      .set(authHeader(player))
+      .send({ floor: spot.floor.toString(), position: { x: 10, y: 20 } })
+      .expect(201);
+
+    assert.deepEqual(await nextMessage, {
+      type: "guess.submitted",
+      gameId: game.id,
+      playerId: player.id,
+      round: 0,
+    });
+  });
+
   it("sends game.deleted to the players, then closes the channel", async (t) => {
     const host = await createUser();
     const player = await createUser();

@@ -33,6 +33,7 @@ info:
     | --- | --- | --- |
     | `game.started` | `PATCH /games/{id}` | `game`: the game as returned by `GET /games/{id}` (picture of round 1, never the answer) |
     | `game.deleted` | `DELETE /games/{id}` | none. The channel is closed afterwards |
+    | `guess.submitted` | `POST /games/{id}/guesses` | `playerId`, `round`: who answered which round (never the position nor the score) |
 
 servers:
   - url: http://localhost:3000/api/v1
@@ -396,6 +397,61 @@ components:
                       type: integer
                     height:
                       type: integer
+
+    GuessFields:
+      type: object
+      required: [floor, position]
+      description: The answer of a player. Every other field is set by the server.
+      properties:
+        floor:
+          type: string
+          description: ID of the floor chosen by the player. Must reference an existing floor.
+          example: 665f1c2e9b1d8a0012a4c3aa
+        position:
+          $ref: "#/components/schemas/Position"
+    Guess:
+      allOf:
+        - $ref: "#/components/schemas/GuessFields"
+        - type: object
+          required: [_id, game, player, round, distance, score, createdAt, updatedAt]
+          properties:
+            _id:
+              type: string
+              example: 665f1c2e9b1d8a0012a4c3f0
+            game:
+              type: string
+              description: ID of the game
+              example: 665f1c2e9b1d8a0012a4c3d1
+            player:
+              type: string
+              description: ID of the player who answered (the caller)
+              example: 665f1c2e9b1d8a0012a4c3b2
+            round:
+              type: integer
+              minimum: 0
+              description: Index of the round answered (0 = first round)
+              example: 0
+            distance:
+              type: [number, "null"]
+              minimum: 0
+              description: |
+                Distance between the guess and the spot, in percent of the plan. `null` when
+                the player chose another floor than the spot's.
+              example: 5
+            score:
+              type: integer
+              minimum: 0
+              maximum: 5000
+              description: |
+                `round(5000 × e^(−distance / 10))`: 5000 for a perfect answer, about 1840 at a
+                distance of 10. A guess on the wrong floor is worth 0.
+              example: 3033
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
 
   headers:
     PaginationPage:
@@ -1270,3 +1326,88 @@ paths:
                 $ref: "#/components/schemas/Error"
               example:
                 message: Only a game that has not started can be deleted
+
+  /games/{id}/guesses:
+    parameters:
+      - $ref: "#/components/parameters/GameId"
+    post:
+      tags: [Games]
+      summary: Answer the current round
+      description: |
+        **Players of the game only**, while the game is `playing`. Saves the caller's answer to
+        the current round: the floor they chose and where they clicked on its plan. The server
+        computes the `distance` to the spot and the `score`; one guess per player and per round.
+        Publishes `guess.submitted` on the game's WebSocket channel (without the position nor the
+        score). Fields other than `floor` and `position` are ignored.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GuessFields"
+            example:
+              floor: 665f1c2e9b1d8a0012a4c3aa
+              position:
+                x: 43
+                y: 66.5
+      responses:
+        "201":
+          description: The saved guess, with its distance and score.
+          headers:
+            Location:
+              description: URL of the new guess
+              schema:
+                type: string
+                example: /api/v1/games/665f1c2e9b1d8a0012a4c3d1/guesses/665f1c2e9b1d8a0012a4c3f0
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Guess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The caller is not a player of this game
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                message: You are not a player of this game
+        "404":
+          $ref: "#/components/responses/GameNotFound"
+        "409":
+          description: |
+            The game is not `playing` (not started yet, or finished), the caller already answered
+            this round, or the spot of the round was deleted by an admin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                notPlaying:
+                  summary: Game not in progress
+                  value:
+                    message: The game is not in progress
+                alreadyAnswered:
+                  summary: Second guess for the round
+                  value:
+                    message: You already answered this round
+                spotDeleted:
+                  summary: Spot deleted
+                  value:
+                    message: The spot of this round no longer exists
+        "422":
+          description: |
+            `floor` is missing or does not reference an existing floor, or `position` is missing,
+            not numeric, or outside the plan (`x` and `y` must be between 0 and 100).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+              example:
+                message: Validation failed
+                errors:
+                  floor: Floor must reference an existing floor
+                  position.x: X must be between 0 and 100
