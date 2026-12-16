@@ -18,12 +18,12 @@ const userSchema = new mongoose.Schema(
     firstname: {
       type: String,
       trim: true,
-      maxlength: 50,
+      maxlength: [50, "Firstname must be at most 50 characters"],
     },
     lastname: {
       type: String,
       trim: true,
-      maxlength: 50,
+      maxlength: [50, "Lastname must be at most 50 characters"],
     },
     email: {
       type: String,
