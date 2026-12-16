@@ -21,6 +21,19 @@ info:
       `Pagination-Total` (total number of items). Invalid values give `400`.
     - `500 Internal Server Error` can happen on any request and is not documented per route.
 
+    ## Real time (WebSocket)
+
+    The server runs a [wsmini](https://www.npmjs.com/package/wsmini) pub/sub WebSocket on
+    `/api/v1/ws` (same host and port). Connect with the JWT (`wsClient.connect(token)`), then
+    subscribe to `game-<gameId>`: only the players of the game are accepted, and clients cannot
+    publish. Each message is `{ "type": "...", "gameId": "...", ...data }`, sent after the change
+    is saved (the REST API stays the source of truth):
+
+    | Type | Sent by | Data |
+    | --- | --- | --- |
+    | `game.started` | `PATCH /games/{id}` | `game`: the game as returned by `GET /games/{id}` (picture of round 1, never the answer) |
+    | `game.deleted` | `DELETE /games/{id}` | none. The channel is closed afterwards |
+
 servers:
   - url: http://localhost:3000/api/v1
     description: Local development
@@ -439,6 +452,22 @@ components:
       description: ID of the game. An invalid ID gives 404.
 
   responses:
+    GameNotFound:
+      description: No game with this ID, or invalid ID.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            message: Game not found
+    NotGameHost:
+      description: The caller is not the host of this game (a simple player or not in the game).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            message: Only the host can perform this operation
     NotFound:
       description: No resource with this ID.
       content:
@@ -1152,3 +1181,92 @@ paths:
                 message: You are not a player of this game
         "404":
           $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Games]
+      summary: Start a game
+      description: |
+        **Host only.** Moves the game from `waiting` to `playing`: the server draws
+        `roundCount` distinct spots at random (one per round), starts round 0 and publishes
+        `game.started` on the game's WebSocket channel. `status: "playing"` is the only accepted
+        change; any other field is ignored. Later status changes (next round, end of the game)
+        are made by the server.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [playing]
+            example:
+              status: playing
+      responses:
+        "200":
+          description: The started game, with the picture of the first round (never its answer).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameDetails"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotGameHost"
+        "404":
+          $ref: "#/components/responses/GameNotFound"
+        "409":
+          description: |
+            The game is not `waiting` anymore (already started or finished), or there are
+            fewer spots than `roundCount`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                started:
+                  summary: Already started
+                  value:
+                    message: The game has already started
+                notEnoughSpots:
+                  summary: Not enough spots
+                  value:
+                    message: Not enough spots for 5 rounds (3 available)
+        "422":
+          description: "`status` is missing or is not `playing`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+              example:
+                message: Validation failed
+                errors:
+                  status: Status can only be set to playing (start the game)
+    delete:
+      tags: [Games]
+      summary: Delete a game
+      description: |
+        **Host only**, and only while the game is `waiting`. Publishes `game.deleted` on the
+        game's WebSocket channel, then closes it.
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Game deleted. No body.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotGameHost"
+        "404":
+          $ref: "#/components/responses/GameNotFound"
+        "409":
+          description: The game has started or is finished.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                message: Only a game that has not started can be deleted
