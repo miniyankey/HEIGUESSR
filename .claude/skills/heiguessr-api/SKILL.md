@@ -80,7 +80,11 @@ pour que les tests branchent leur base en mémoire.
   - `requireAdmin` : 403 si `req.currentUser.role !== "admin"`. Le rôle n'est **pas** dans le JWT.
   - `authenticateAdmin` = `[authenticate, loadCurrentUser, requireAdmin]` pour les routes admin.
   - `isAdmin(user)` : la règle utilisée par `requireAdmin`, réutilisable hors Express.
-- `GET /users/me` (`routes/users.js`) : profil avec `role`.
+- `routes/users.js` : `GET /users/me` (profil avec `role`), `PATCH /users/me` (liste blanche
+  `username`, `email`, `firstname`, `lastname` ; 422 par champ, 409 si `username`/`email` déjà pris ;
+  ni `role`, ni `hash`, ni mot de passe), `DELETE /users/me` (204, le token donne ensuite 401) et
+  `GET /users/:id` (profil public : `username`, `firstname`, `lastname`, `createdAt`, jamais `email`
+  ni `role`). Pas de `PATCH`/`DELETE /users/:id` : on ne modifie que son propre compte.
 - `User.role` : `player` (défaut) ou `admin`, modifiable seulement par `npm run set-role -- <username> <role>`
   (`scripts/set-role.js`). `/auth/register` ignore un `role` envoyé.
 - `middlewares/errors.js` → `notFound` et `errorHandler` : `ValidationError` → 422,
