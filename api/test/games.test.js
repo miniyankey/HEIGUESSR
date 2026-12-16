@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import { beforeEach, describe, it } from "node:test";
 import mongoose from "mongoose";
 import supertest from "supertest";
@@ -76,6 +77,12 @@ describe("POST /games", () => {
     assert.ok(res.body.errors.roundCount);
   });
 
+  it("returns 422 when the round count is below the minimum", async () => {
+    const res = await supertest(app).post(GAMES).set(authHeader(host)).send({ roundCount: 0 }).expect(422);
+
+    assert.ok(res.body.errors.roundCount);
+  });
+
   it("returns 422 when the round count is not an integer", async () => {
     const res = await supertest(app).post(GAMES).set(authHeader(host)).send({ roundCount: 2.5 }).expect(422);
 
@@ -86,6 +93,26 @@ describe("POST /games", () => {
     const res = await supertest(app).post(GAMES).set(authHeader(host)).send({ roundCount: "many" }).expect(422);
 
     assert.ok(res.body.errors.roundCount);
+  });
+
+  it("draws another code when the generated one is already used", async (t) => {
+    await createGame(host, { code: "AAAAAA" });
+    const headers = authHeader(player);
+    // Six draws of 0 give "AAAAAA" (taken), the following draws of 1 give "BBBBBB"
+    let draws = 0;
+    t.mock.method(crypto, "randomInt", () => (draws++ < 6 ? 0 : 1));
+
+    const res = await supertest(app).post(GAMES).set(headers).expect(201);
+
+    assert.equal(res.body.code, "BBBBBB");
+  });
+
+  it("returns 409 when no free code is found after several attempts", async (t) => {
+    await createGame(host, { code: "AAAAAA" });
+    const headers = authHeader(player);
+    t.mock.method(crypto, "randomInt", () => 0);
+
+    await supertest(app).post(GAMES).set(headers).expect(409);
   });
 
   it("returns 401 without a token", async () => {
@@ -205,6 +232,17 @@ describe("GET /games/:id", () => {
     assert.equal(res.body.rounds, undefined);
   });
 
+  it("returns the username of each player, and nothing else about them", async () => {
+    const game = await createGame(host, { players: [host.id, player.id] });
+
+    const res = await supertest(app).get(`${GAMES}/${game.id}`).set(authHeader(host)).expect(200);
+
+    assert.deepEqual(res.body.players, [
+      { _id: host.id, username: host.username },
+      { _id: player.id, username: player.username },
+    ]);
+  });
+  
   it("returns only the picture of the current spot, never its position", async () => {
     const spot = await createSecretSpot();
     const game = await createGame(host, {
