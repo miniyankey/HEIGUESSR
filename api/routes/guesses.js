@@ -46,8 +46,16 @@ router.post("/", async (req, res) => {
       spotPosition: spot.position,
     }),
   );
-  // A second guess for the same round breaks the unique index: 409
-  await guess.save();
+  // A second guess for the same round breaks the unique index: 409 with a
+  // clearer message than the generic "game and round and player already in use"
+  try {
+    await guess.save();
+  } catch (err) {
+    if (err.code === 11000) {
+      throw createError(409, "You already answered this round");
+    }
+    throw err;
+  }
 
   // The other players only learn that this player has answered, not where
   publishGameEvent(game, "guess.submitted", {
