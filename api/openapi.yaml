@@ -44,6 +44,10 @@ tags:
     description: |
       **Admins only.** A spot is a photo taken in a building and the place on a floor plan
       where it was taken: the answer of a round. Players never read spots directly.
+  - name: Games
+    description: |
+      Games played by several players, identified by an invitation `code`. The answer of a
+      round (the position of its spot) is never sent to the players.
 
 components:
   securitySchemes:
@@ -311,6 +315,75 @@ components:
           type: string
           format: date-time
 
+    GameFields:
+      type: object
+      properties:
+        roundCount:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 5
+          description: Number of rounds of the game
+
+    Game:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: 665f1c2e9b1d8a0012a4c3d1
+        code:
+          type: string
+          pattern: "^[A-Z0-9]{6}$"
+          description: Invitation code, unique
+          example: K7Q2ZP
+        status:
+          type: string
+          enum: [waiting, playing, finished]
+        host:
+          type: string
+          description: ID of the creator
+        players:
+          type: array
+          description: IDs of the players, host included
+          maxItems: 8
+          items:
+            type: string
+        roundCount:
+          type: integer
+          minimum: 1
+          maximum: 10
+        currentRound:
+          type: integer
+          minimum: 0
+          description: 0-based index of the current round
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    GameDetails:
+      allOf:
+        - $ref: "#/components/schemas/Game"
+        - type: object
+          properties:
+            currentSpot:
+              type: object
+              nullable: true
+              description: Picture of the current round, null unless the game is playing. Never contains the position.
+              properties:
+                image:
+                  type: object
+                  properties:
+                    url:
+                      type: string
+                      format: uri
+                    width:
+                      type: integer
+                    height:
+                      type: integer
+
   headers:
     PaginationPage:
       description: Current page.
@@ -357,6 +430,13 @@ components:
       schema:
         type: string
       description: ID of the floor. An invalid ID gives 404.
+    GameId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+      description: ID of the game. An invalid ID gives 404.
 
   responses:
     NotFound:
@@ -948,5 +1028,127 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /games:
+    get:
+      tags: [Games]
+      summary: List games
+      description: |
+        Paginated, newest first. By default only the games the caller plays in.
+        With `code`, searches any game by its invitation code (to join it).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: status
+          in: query
+          description: Only the games in this status
+          schema:
+            type: string
+            enum: [waiting, playing, finished]
+        - name: code
+          in: query
+          description: Invitation code (case-insensitive). Looks at every game, not only the caller's.
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9]{6}$"
+            example: K7Q2ZP
+      responses:
+        "200":
+          description: Games (without their rounds)
+          headers:
+            Pagination-Page:
+              $ref: "#/components/headers/PaginationPage"
+            Pagination-Page-Size:
+              $ref: "#/components/headers/PaginationPageSize"
+            Pagination-Total:
+              $ref: "#/components/headers/PaginationTotal"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Game"
+        "400":
+          description: Invalid or repeated query parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                message: "status must be one of: waiting, playing, finished"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Games]
+      summary: Create a game
+      description: The caller becomes the host and the first player. The invitation code is generated by the server.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GameFields"
+            example:
+              roundCount: 5
+      responses:
+        "201":
+          description: Game created
+          headers:
+            Location:
+              description: URL of the new game
+              schema:
+                type: string
+                example: /games/665f1c2e9b1d8a0012a4c3d1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Game"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+              example:
+                message: Validation failed
+                errors:
+                  roundCount: Round count must be at most 10
+
+  /games/{id}:
+    parameters:
+      - $ref: "#/components/parameters/GameId"
+    get:
+      tags: [Games]
+      summary: Get a game
+      description: |
+        Players of the game only. The answer of a round (the `position` of its spot)
+        is never returned: `currentSpot` only holds the picture of the current round.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The game
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameDetails"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The caller is not a player of this game
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                message: You are not a player of this game
         "404":
           $ref: "#/components/responses/NotFound"
