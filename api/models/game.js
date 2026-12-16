@@ -18,6 +18,9 @@ function generateCode() {
   return Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)]).join("");
 }
 
+// A collision on the code is the server's problem, not the client's: generate another one
+const CODE_GENERATION_ATTEMPTS = 3;
+
 const sameId = (a, b) => String(a) === String(b);
 
 const integer = (label) => ({
@@ -138,6 +141,22 @@ gameSchema.methods.hasPlayer = function (userId) {
 
 gameSchema.methods.isHost = function (userId) {
   return sameId(this.host, userId);
+};
+
+/**
+ * Creates a game, drawing a new code when the generated one is already used.
+ * `fields` must not contain a code. Any other error, and a collision that
+ * persists after CODE_GENERATION_ATTEMPTS attempts, is thrown as is.
+ */
+gameSchema.statics.createWithUniqueCode = async function (fields) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await this.create(fields);
+    } catch (error) {
+      const isCodeCollision = error.code === 11000 && error.keyPattern?.code;
+      if (!isCodeCollision || attempt >= CODE_GENERATION_ATTEMPTS) throw error;
+    }
+  }
 };
 
 export default mongoose.model("Game", gameSchema);
