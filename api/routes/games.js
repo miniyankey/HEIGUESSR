@@ -44,7 +44,7 @@ router.get("/", paginate, async (req, res) => {
 });
 
 router.post("/", async (req, res) => {
-  const game = await Game.create({
+  const game = await Game.createWithUniqueCode({
     ...pickFields(req.body ?? {}, EDITABLE_FIELDS),
     host: req.currentUserId,
     players: [req.currentUserId],
