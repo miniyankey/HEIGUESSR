@@ -5,11 +5,12 @@ import logger from "morgan";
 import swaggerUi from "swagger-ui-express";
 import { parse as parseYaml } from "yaml";
 
-import { corsOrigins } from "./config.js";
+import { clientDistDir, corsOrigins } from "./config.js";
 import { errorHandler, notFound } from "./middlewares/errors.js";
 import { paginationHeaders } from "./middlewares/pagination.js";
 import authRouter from "./routes/auth.js";
 import floorsRouter from "./routes/floors.js";
+import gamesRouter from "./routes/games.js";
 import spotsRouter from "./routes/spots.js";
 import uploadsRouter from "./routes/uploads.js";
 import usersRouter from "./routes/users.js";
@@ -34,13 +35,22 @@ if (process.env.NODE_ENV !== "test") {
 }
 app.use(express.json());
 
+// The built client is served from the same origin as the API (one Render
+// service). Without a build (development on Vite), / falls back to the docs.
+app.use(express.static(clientDistDir));
 app.get("/", (req, res) => res.redirect("/api-docs"));
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(openApiDocument));
-app.use("/auth", authRouter);
-app.use("/floors", floorsRouter);
-app.use("/spots", spotsRouter);
-app.use("/uploads", uploadsRouter);
-app.use("/users", usersRouter);
+
+// Every resource lives under /api/v1, so the client can reach the API through
+// a same-origin proxy (see client/vite.config.js).
+const apiRouter = express.Router();
+apiRouter.use("/auth", authRouter);
+apiRouter.use("/floors", floorsRouter);
+apiRouter.use("/games", gamesRouter);
+apiRouter.use("/spots", spotsRouter);
+apiRouter.use("/uploads", uploadsRouter);
+apiRouter.use("/users", usersRouter);
+app.use("/api/v1", apiRouter);
 
 app.use(notFound);
 app.use(errorHandler);

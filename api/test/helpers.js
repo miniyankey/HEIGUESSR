@@ -6,6 +6,9 @@ import mongoose from "mongoose";
 import { jwtSecret } from "../config.js";
 import Upload from "../models/upload.js";
 import User from "../models/user.js";
+import Floor from "../models/floor.js";
+import Game from "../models/game.js";
+import Spot from "../models/spot.js";
 
 /**
  * Gives the current test file its own empty in-memory MongoDB: started once
@@ -79,4 +82,38 @@ export function createUpload(owner, properties = {}) {
     owner: owner.id,
     ...properties,
   });
+}
+
+export async function createGame(host, properties = {}) {
+  return Game.create({ host: host.id, players: [host.id], ...properties });
+}
+
+let floorCounter = 0;
+
+/** Creates `count` spots on a new floor, with their admin, plan and pictures. */
+export async function createSpots(count) {
+  floorCounter += 1;
+  const admin = await createAdmin();
+  const plan = await createUpload(admin);
+  const floor = await Floor.create({
+    building: "Cheseaux",
+    level: floorCounter,
+    letters: [String.fromCharCode(64 + (floorCounter % 26 || 26))],
+    name: `Level ${floorCounter}`,
+    plan: plan.id,
+  });
+  const spots = [];
+  for (let index = 0; index < count; index += 1) {
+    const image = await createUpload(admin);
+    spots.push(
+      await Spot.create({
+        name: `Spot ${index + 1}`,
+        floor: floor.id,
+        image: image.id,
+        position: { x: 10 + index, y: 20 + index },
+        createdBy: admin.id,
+      }),
+    );
+  }
+  return spots;
 }

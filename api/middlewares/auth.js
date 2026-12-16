@@ -1,24 +1,23 @@
 import createError from "http-errors";
-import jwt from "jsonwebtoken";
-import { jwtSecret } from "../config.js";
+import { readBearerToken, verifyToken } from "../lib/auth.js";
 import User from "../models/user.js";
 
+/**
+ * Checks the bearer token and puts the user's ID in req.currentUserId
+ * (401 otherwise). The token logic lives in lib/auth.js, shared with the
+ * WebSocket server.
+ */
 export function authenticate(req, res, next) {
-  // Ensure the header is present and contains a bearer token.
-  const authorization = req.get("Authorization");
-  const match = authorization?.match(/^Bearer (.+)$/i);
-  if (!match) {
+  const token = readBearerToken(req.get("Authorization"));
+  if (!token) {
     return unauthorized(res, "A bearer token is required");
   }
-  // Extract and verify the JWT.
-  try {
-    const payload = jwt.verify(match[1], jwtSecret);
-    // Pass the ID of the authenticated user to the next middleware.
-    req.currentUserId = payload.sub;
-    next();
-  } catch {
-    unauthorized(res, "Your token is invalid or has expired");
+  const userId = verifyToken(token);
+  if (!userId) {
+    return unauthorized(res, "Your token is invalid or has expired");
   }
+  req.currentUserId = userId;
+  next();
 }
 
 /**
@@ -34,12 +33,17 @@ export async function loadCurrentUser(req, res, next) {
   next();
 }
 
+/** True when the user may perform admin operations. */
+export function isAdmin(user) {
+  return user?.role === "admin";
+}
+
 /**
  * Only lets admins through (403 otherwise). The role is read from the
  * database, not from the token, so removing a role takes effect immediately.
  */
 export function requireAdmin(req, res, next) {
-  if (req.currentUser?.role !== "admin") {
+  if (!isAdmin(req.currentUser)) {
     throw createError(403, "Only admins can perform this operation");
   }
   next();

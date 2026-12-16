@@ -49,7 +49,17 @@ npm install
 
 ## Lancer le projet en développement
 
-Ouvrir **deux terminaux** :
+Depuis la racine du dépôt, une seule commande lance l'API et le client :
+
+```bash
+npm install        # une fois : installe concurrently
+npm run dev        # API sur http://localhost:3000, client sur http://localhost:5173
+```
+
+Le client appelle l'API sur sa propre origine (`/api/v1/...`) ; le proxy de
+`client/vite.config.js` transmet ces requêtes (et les WebSockets) à l'API.
+
+On peut aussi lancer chaque partie dans **son propre terminal** :
 
 ```bash
 # Terminal 1 : API
@@ -64,6 +74,20 @@ npm run dev
 ```
 
 Le client Vite affiche dans le terminal l'URL locale à ouvrir (par défaut `http://localhost:5173`).
+
+## Production (Render)
+
+Un seul web service Render sert le client **et** l'API : Express envoie le client compilé
+(`client/dist`) et répond sous `/api/v1`, sur le même port.
+
+| Réglage Render | Valeur |
+| --- | --- |
+| Root Directory | *(vide : racine du dépôt)* |
+| Build Command | `npm run build` (installe `api/` et `client/`, compile le client) |
+| Start Command | `npm start` (lance l'API) |
+| Variables | celles de `api/.env.example` (`MONGODB_URI`, `JWT_SECRET`, Cloudinary…) |
+
+Pour tester ce mode en local : `npm run build` puis `npm start`, et ouvrir `http://localhost:3000`.
 
 ## Workflow Git
 

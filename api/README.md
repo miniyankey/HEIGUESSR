@@ -33,7 +33,7 @@ cp .env.example .env
 | `MONGODB_URI`      | URI de connexion complète                       |
 | `JWT_SECRET`       | Secret de signature des tokens JWT              |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Identifiants Cloudinary (stockage des images) |
-| `CORS_ORIGIN`      | Origines autorisées à appeler l'API depuis un navigateur, séparées par des virgules |
+| `CORS_ORIGIN`      | Origines autorisées à appeler l'API et à ouvrir le WebSocket depuis un navigateur, séparées par des virgules. Sur Render, l'URL du service (`RENDER_EXTERNAL_URL`) est ajoutée automatiquement |
 | `PORT`             | Port HTTP (défaut `3000`)                       |
 
 Exemple d'URI :
@@ -69,10 +69,19 @@ npm run set-role -- alice_42 player   # rétrograder
 Le compte doit déjà exister (créé via `POST /auth/register`). Le rôle est relu en base à chaque
 requête : le changement prend effet immédiatement, sans nouveau login.
 
+## Temps réel
+
+Le serveur WebSocket ([wsmini](https://github.com/Chabloz/WsMini)) partage le port de l'API, sur
+`ws://localhost:3000/api/v1/ws`. Le client s'authentifie avec son JWT (`wsClient.connect(token)`) ;
+un jeton invalide ou un compte supprimé est refusé.
+
 ## Documentation
 
 La documentation de toutes les routes est dans [`openapi.yaml`](./openapi.yaml). Une fois l'API lancée,
 elle est consultable et testable sur [http://localhost:3000/api-docs](http://localhost:3000/api-docs).
+
+Toutes les ressources sont servies sous le préfixe `/api/v1` (par ex. `POST /api/v1/auth/login`) ;
+les chemins de la doc sont relatifs à ce préfixe.
 
 Toute route ajoutée ou modifiée doit y être documentée dans la même PR.
 

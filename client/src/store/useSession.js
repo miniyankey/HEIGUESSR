@@ -1,6 +1,7 @@
 // Session of the current user: token (kept in localStorage) and profile.
 import { computed, reactive } from 'vue'
 import { configureHttp } from '@/api/http.js'
+import { disconnectRealtime } from '@/api/realtime.js'
 import { getMe, login as loginRequest, register as registerRequest } from '@/api/resources.js'
 
 const TOKEN_KEY = 'heiguessr.token'
@@ -41,6 +42,7 @@ export async function register(account) {
 }
 
 export function logout() {
+  disconnectRealtime()
   setToken(null)
   session.user = null
   window.location.hash = '#login'

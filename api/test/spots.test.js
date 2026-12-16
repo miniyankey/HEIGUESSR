@@ -59,7 +59,7 @@ describe("GET /spots", () => {
     const newer = await createSpot({ name: "Newer" });
 
     const res = await supertest(app)
-      .get("/spots")
+      .get("/api/v1/spots")
       .set(authHeader(admin))
       .expect(200)
       .expect("Content-Type", /json/);
@@ -82,7 +82,7 @@ describe("GET /spots", () => {
     }
 
     const res = await supertest(app)
-      .get("/spots?page=2&pageSize=2")
+      .get("/api/v1/spots?page=2&pageSize=2")
       .set(authHeader(admin))
       .expect(200);
 
@@ -98,7 +98,7 @@ describe("GET /spots", () => {
     await createSpot({ floor: stRoch.id });
 
     const res = await supertest(app)
-      .get(`/spots?floor=${cheseaux.id}`)
+      .get(`/api/v1/spots?floor=${cheseaux.id}`)
       .set(authHeader(admin))
       .expect(200);
 
@@ -114,7 +114,7 @@ describe("GET /spots", () => {
     const spot = await createSpot({ floor: stRoch.id });
 
     const res = await supertest(app)
-      .get("/spots?building=St-Roch")
+      .get("/api/v1/spots?building=St-Roch")
       .set(authHeader(admin))
       .expect(200);
 
@@ -128,7 +128,7 @@ describe("GET /spots", () => {
     await createSpot({ floor: cheseaux.id });
 
     const res = await supertest(app)
-      .get(`/spots?floor=${cheseaux.id}&building=St-Roch`)
+      .get(`/api/v1/spots?floor=${cheseaux.id}&building=St-Roch`)
       .set(authHeader(admin))
       .expect(200);
 
@@ -138,7 +138,7 @@ describe("GET /spots", () => {
 
   it("returns 400 for a floor filter that is not a valid id", async () => {
     const res = await supertest(app)
-      .get("/spots?floor=not-an-id")
+      .get("/api/v1/spots?floor=not-an-id")
       .set(authHeader(admin))
       .expect(400);
 
@@ -146,19 +146,19 @@ describe("GET /spots", () => {
   });
 
   it("returns 400 for an invalid page size", async () => {
-    await supertest(app).get("/spots?pageSize=1000").set(authHeader(admin)).expect(400);
+    await supertest(app).get("/api/v1/spots?pageSize=1000").set(authHeader(admin)).expect(400);
   });
 
   it("returns 403 for a player: spots contain the answers", async () => {
     await createSpot();
 
-    const res = await supertest(app).get("/spots").set(authHeader(player)).expect(403);
+    const res = await supertest(app).get("/api/v1/spots").set(authHeader(player)).expect(403);
 
     assert.equal(res.body.message, "Only admins can perform this operation");
   });
 
   it("returns 401 without a token", async () => {
-    await supertest(app).get("/spots").expect(401);
+    await supertest(app).get("/api/v1/spots").expect(401);
   });
 });
 
@@ -167,7 +167,7 @@ describe("GET /spots/:id", () => {
     const spot = await createSpot();
 
     const res = await supertest(app)
-      .get(`/spots/${spot.id}`)
+      .get(`/api/v1/spots/${spot.id}`)
       .set(authHeader(admin))
       .expect(200);
 
@@ -179,7 +179,7 @@ describe("GET /spots/:id", () => {
 
   it("returns 404 for an unknown id", async () => {
     const res = await supertest(app)
-      .get(`/spots/${unknownId()}`)
+      .get(`/api/v1/spots/${unknownId()}`)
       .set(authHeader(admin))
       .expect(404);
 
@@ -187,26 +187,26 @@ describe("GET /spots/:id", () => {
   });
 
   it("returns 404 for an invalid id", async () => {
-    await supertest(app).get("/spots/not-an-id").set(authHeader(admin)).expect(404);
+    await supertest(app).get("/api/v1/spots/not-an-id").set(authHeader(admin)).expect(404);
   });
 
   it("returns 403 for a player", async () => {
     const spot = await createSpot();
 
-    await supertest(app).get(`/spots/${spot.id}`).set(authHeader(player)).expect(403);
+    await supertest(app).get(`/api/v1/spots/${spot.id}`).set(authHeader(player)).expect(403);
   });
 });
 
 describe("POST /spots", () => {
   it("creates the spot for the current admin and returns a Location header", async () => {
     const res = await supertest(app)
-      .post("/spots")
+      .post("/api/v1/spots")
       .set(authHeader(admin))
       .send(validSpot({ name: "  Bibliothèque " }))
       .expect(201)
       .expect("Content-Type", /json/);
 
-    assert.equal(res.headers.location, `/spots/${res.body._id}`);
+    assert.equal(res.headers.location, `/api/v1/spots/${res.body._id}`);
     assert.equal(res.body.name, "Bibliothèque");
     assert.equal(res.body.floor.building, "Cheseaux");
     assert.equal(res.body.image.url, photo.url);
@@ -219,7 +219,7 @@ describe("POST /spots", () => {
     const other = await createAdmin();
 
     const res = await supertest(app)
-      .post("/spots")
+      .post("/api/v1/spots")
       .set(authHeader(admin))
       .send(validSpot({ createdBy: other.id }))
       .expect(201);
@@ -229,7 +229,7 @@ describe("POST /spots", () => {
 
   it("accepts positions on the edges of the plan", async () => {
     const res = await supertest(app)
-      .post("/spots")
+      .post("/api/v1/spots")
       .set(authHeader(admin))
       .send(validSpot({ position: { x: 0, y: 100 } }))
       .expect(201);
@@ -239,7 +239,7 @@ describe("POST /spots", () => {
 
   it("returns 422 with a message per missing field", async () => {
     const res = await supertest(app)
-      .post("/spots")
+      .post("/api/v1/spots")
       .set(authHeader(admin))
       .send({})
       .expect(422);
@@ -250,7 +250,7 @@ describe("POST /spots", () => {
 
   it("returns 422 for a position outside the plan", async () => {
     const res = await supertest(app)
-      .post("/spots")
+      .post("/api/v1/spots")
       .set(authHeader(admin))
       .send(validSpot({ position: { x: -1, y: 101 } }))
       .expect(422);
@@ -261,7 +261,7 @@ describe("POST /spots", () => {
 
   it("returns 422 for an incomplete or non-numeric position", async () => {
     const res = await supertest(app)
-      .post("/spots")
+      .post("/api/v1/spots")
       .set(authHeader(admin))
       .send(validSpot({ position: { x: "left" } }))
       .expect(422);
@@ -272,7 +272,7 @@ describe("POST /spots", () => {
 
   it("returns 422 when the floor does not exist", async () => {
     const res = await supertest(app)
-      .post("/spots")
+      .post("/api/v1/spots")
       .set(authHeader(admin))
       .send(validSpot({ floor: unknownId() }))
       .expect(422);
@@ -282,7 +282,7 @@ describe("POST /spots", () => {
 
   it("returns 422 when the image does not exist", async () => {
     const res = await supertest(app)
-      .post("/spots")
+      .post("/api/v1/spots")
       .set(authHeader(admin))
       .send(validSpot({ image: unknownId() }))
       .expect(422);
@@ -292,7 +292,7 @@ describe("POST /spots", () => {
 
   it("returns 422 for invalid floor and image ids", async () => {
     const res = await supertest(app)
-      .post("/spots")
+      .post("/api/v1/spots")
       .set(authHeader(admin))
       .send(validSpot({ floor: "x", image: "y" }))
       .expect(422);
@@ -302,13 +302,13 @@ describe("POST /spots", () => {
   });
 
   it("returns 403 for a player", async () => {
-    await supertest(app).post("/spots").set(authHeader(player)).send(validSpot()).expect(403);
+    await supertest(app).post("/api/v1/spots").set(authHeader(player)).send(validSpot()).expect(403);
 
     assert.equal(await Spot.countDocuments(), 0);
   });
 
   it("returns 401 without a token", async () => {
-    await supertest(app).post("/spots").send(validSpot()).expect(401);
+    await supertest(app).post("/api/v1/spots").send(validSpot()).expect(401);
   });
 });
 
@@ -317,7 +317,7 @@ describe("PATCH /spots/:id", () => {
     const spot = await createSpot();
 
     const res = await supertest(app)
-      .patch(`/spots/${spot.id}`)
+      .patch(`/api/v1/spots/${spot.id}`)
       .set(authHeader(admin))
       .send({ floor: stRoch.id, position: { x: 10, y: 20 } })
       .expect(200);
@@ -333,7 +333,7 @@ describe("PATCH /spots/:id", () => {
     const other = await createAdmin();
 
     const res = await supertest(app)
-      .patch(`/spots/${spot.id}`)
+      .patch(`/api/v1/spots/${spot.id}`)
       .set(authHeader(other))
       .send({ name: "Renamed", createdBy: other.id })
       .expect(200);
@@ -346,7 +346,7 @@ describe("PATCH /spots/:id", () => {
     const spot = await createSpot();
 
     await supertest(app)
-      .patch(`/spots/${spot.id}`)
+      .patch(`/api/v1/spots/${spot.id}`)
       .set(authHeader(admin))
       .send({ image: unknownId() })
       .expect(422);
@@ -358,7 +358,7 @@ describe("PATCH /spots/:id", () => {
     const spot = await createSpot();
 
     await supertest(app)
-      .patch(`/spots/${spot.id}`)
+      .patch(`/api/v1/spots/${spot.id}`)
       .set(authHeader(admin))
       .send({ position: { x: 50, y: 150 } })
       .expect(422);
@@ -366,7 +366,7 @@ describe("PATCH /spots/:id", () => {
 
   it("returns 404 for an unknown spot", async () => {
     await supertest(app)
-      .patch(`/spots/${unknownId()}`)
+      .patch(`/api/v1/spots/${unknownId()}`)
       .set(authHeader(admin))
       .send({ name: "x" })
       .expect(404);
@@ -376,7 +376,7 @@ describe("PATCH /spots/:id", () => {
     const spot = await createSpot();
 
     await supertest(app)
-      .patch(`/spots/${spot.id}`)
+      .patch(`/api/v1/spots/${spot.id}`)
       .set(authHeader(player))
       .send({ name: "Hacked" })
       .expect(403);
@@ -390,7 +390,7 @@ describe("DELETE /spots/:id", () => {
     const spot = await createSpot();
 
     const res = await supertest(app)
-      .delete(`/spots/${spot.id}`)
+      .delete(`/api/v1/spots/${spot.id}`)
       .set(authHeader(admin))
       .expect(204);
 
@@ -399,13 +399,13 @@ describe("DELETE /spots/:id", () => {
   });
 
   it("returns 404 for an unknown spot", async () => {
-    await supertest(app).delete(`/spots/${unknownId()}`).set(authHeader(admin)).expect(404);
+    await supertest(app).delete(`/api/v1/spots/${unknownId()}`).set(authHeader(admin)).expect(404);
   });
 
   it("returns 403 for a player", async () => {
     const spot = await createSpot();
 
-    await supertest(app).delete(`/spots/${spot.id}`).set(authHeader(player)).expect(403);
+    await supertest(app).delete(`/api/v1/spots/${spot.id}`).set(authHeader(player)).expect(403);
 
     assert.equal(await Spot.countDocuments(), 1);
   });
