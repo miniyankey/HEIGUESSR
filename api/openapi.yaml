@@ -505,6 +505,110 @@ paths:
                 $ref: "#/components/schemas/User"
         "401":
           $ref: "#/components/responses/Unauthorized"
+    patch:
+      tags: [Users]
+      summary: Update the profile of the authenticated user
+      description: |
+        Only the given fields change. `role`, `hash` and any other field are ignored.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                  minLength: 3
+                  maxLength: 30
+                  pattern: "^[a-zA-Z0-9_]+$"
+                  example: alice_42
+                email:
+                  type: string
+                  format: email
+                  example: alice@heig-vd.ch
+                firstname:
+                  type: string
+                  maxLength: 50
+                lastname:
+                  type: string
+                  maxLength: 50
+      responses:
+        "200":
+          description: The updated user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: The username or the email is already used by another account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                message: username already in use
+        "422":
+          description: A field is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+    delete:
+      tags: [Users]
+      summary: Delete the account of the authenticated user
+      description: The token can no longer be used afterwards (401).
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Account deleted. No body.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ID of the user. An invalid ID gives 404.
+    get:
+      tags: [Users]
+      summary: Get the public profile of a user
+      description: Never includes the `email` or the `role`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The public profile.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  _id:
+                    type: string
+                    example: 6650f1c2a1b2c3d4e5f60001
+                  username:
+                    type: string
+                    example: alice_42
+                  firstname:
+                    type: string
+                  lastname:
+                    type: string
+                  createdAt:
+                    type: string
+                    format: date-time
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /uploads/signature:
     post:
