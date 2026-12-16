@@ -1,35 +1,24 @@
 <script setup>
 // Floating navigation bar at the bottom of the screen (Figma: Navigation/Étudiant
-// and Navigation/Admin). Admins get a fourth tab. The tab of the current page
-// is highlighted; App.vue hides the bar during a game.
+// and Navigation/Admin). Its tabs come from the routes (store/useRoutes.js):
+// every route with a navIcon is a tab, admin tabs only for admins. App.vue
+// hides the bar during a game.
 import { computed } from 'vue'
-import adminIcon from '@/assets/icons/admin.svg?raw'
-import gamesIcon from '@/assets/icons/games.svg?raw'
-import homeIcon from '@/assets/icons/home.svg?raw'
-import profileIcon from '@/assets/icons/profile.svg?raw'
+import { routes } from '@/store/useRoutes.js'
 
 const props = defineProps({
-  /** Hash of the current page, e.g. '#games' */
-  currentHash: { type: String, required: true },
-  /** Shows the Admin tab */
+  /** Route of the current page */
+  currentRoute: { type: Object, required: true },
+  /** Shows the admin tabs */
   isAdmin: { type: Boolean, default: false },
 })
 
-// `pages`: every page where the tab is shown as active
-const allTabs = [
-  { hash: '#home', label: 'Accueil', icon: homeIcon, pages: ['#home'] },
-  { hash: '#games', label: 'Parties', icon: gamesIcon, pages: ['#games', '#new-game'] },
-  { hash: '#profile', label: 'Profil', icon: profileIcon, pages: ['#profile', '#history'] },
-  {
-    hash: '#admin',
-    label: 'Admin',
-    icon: adminIcon,
-    pages: ['#admin', '#admin-floors', '#admin-spots', '#admin-users'],
-    adminOnly: true,
-  },
-]
+const tabs = computed(() =>
+  routes.filter((route) => route.navIcon && (route.access !== 'admin' || props.isAdmin)),
+)
 
-const tabs = computed(() => allTabs.filter((tab) => !tab.adminOnly || props.isAdmin))
+// A sub-page highlights its parent tab (route.tab), a tab highlights itself
+const activeHash = computed(() => props.currentRoute.tab ?? props.currentRoute.hash)
 </script>
 
 <template>
@@ -39,11 +28,11 @@ const tabs = computed(() => allTabs.filter((tab) => !tab.adminOnly || props.isAd
       :key="tab.hash"
       :href="tab.hash"
       class="nav-bar__tab"
-      :class="{ 'nav-bar__tab--active': tab.pages.includes(currentHash) }"
-      :aria-current="tab.pages.includes(currentHash) ? 'page' : undefined"
+      :class="{ 'nav-bar__tab--active': tab.hash === activeHash }"
+      :aria-current="tab.hash === activeHash ? 'page' : undefined"
     >
       <!-- The SVG files use currentColor: the icon follows the text color -->
-      <span class="nav-bar__icon" aria-hidden="true" v-html="tab.icon" />
+      <span class="nav-bar__icon" aria-hidden="true" v-html="tab.navIcon" />
       <span class="sr-only">{{ tab.label }}</span>
     </a>
   </nav>

@@ -48,7 +48,7 @@ onMounted(async () => {
   <main v-if="ready && !redirect" :class="{ 'with-nav': showNav }">
     <component :is="currentComponent" :key="currentRoute.hash" />
   </main>
-  <NavBar v-if="showNav" :current-hash="currentRoute.hash" :is-admin="isAdmin" />
+  <NavBar v-if="showNav" :current-route="currentRoute" :is-admin="isAdmin" />
 </template>
 
 <style>
