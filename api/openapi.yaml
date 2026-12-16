@@ -117,6 +117,49 @@ components:
           type: string
           format: date-time
 
+    UserFields:
+      type: object
+      description: Fields a user may change on their own profile. All optional.
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 30
+          pattern: "^[a-zA-Z0-9_]+$"
+          description: Unique (409). Leading and trailing spaces are removed.
+          example: alice_42
+        email:
+          type: string
+          format: email
+          description: Unique (409). Stored in lowercase, spaces removed.
+          example: alice@heig-vd.ch
+        firstname:
+          type: string
+          maxLength: 50
+          description: Leading and trailing spaces are removed.
+        lastname:
+          type: string
+          maxLength: 50
+          description: Leading and trailing spaces are removed.
+
+    PublicUser:
+      type: object
+      description: What any authenticated user may see of another user (no email, no role).
+      properties:
+        _id:
+          type: string
+          example: 6650f1c2a1b2c3d4e5f60001
+        username:
+          type: string
+          example: alice_42
+        firstname:
+          type: string
+        lastname:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
     Upload:
       type: object
       properties:
@@ -357,6 +400,13 @@ components:
       schema:
         type: string
       description: ID of the floor. An invalid ID gives 404.
+    UserId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+      description: ID of the user. An invalid ID gives 404.
 
   responses:
     NotFound:
@@ -509,32 +559,20 @@ paths:
       tags: [Users]
       summary: Update the profile of the authenticated user
       description: |
-        Only the given fields change. `role`, `hash` and any other field are ignored.
+        Only the given fields change; an empty body changes nothing. A user can only
+        update their own account: `_id`, `role`, `hash`, `password` and any other field
+        are ignored. The password cannot be changed here.
       security:
         - bearerAuth: []
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                username:
-                  type: string
-                  minLength: 3
-                  maxLength: 30
-                  pattern: "^[a-zA-Z0-9_]+$"
-                  example: alice_42
-                email:
-                  type: string
-                  format: email
-                  example: alice@heig-vd.ch
-                firstname:
-                  type: string
-                  maxLength: 50
-                lastname:
-                  type: string
-                  maxLength: 50
+              $ref: "#/components/schemas/UserFields"
+            example:
+              username: alice_42
+              firstname: Alice
       responses:
         "200":
           description: The updated user.
@@ -542,6 +580,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
+        "400":
+          description: Malformed JSON body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "409":
@@ -550,18 +594,29 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-              example:
-                message: username already in use
+              examples:
+                username:
+                  value:
+                    message: username already in use
+                email:
+                  value:
+                    message: email already in use
         "422":
-          description: A field is invalid.
+          description: A field is invalid. One message per invalid field.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ValidationError"
+              example:
+                message: Validation failed
+                errors:
+                  username: Username can only contain letters, numbers and underscores
+                  email: Invalid email address
     delete:
       tags: [Users]
       summary: Delete the account of the authenticated user
-      description: The token can no longer be used afterwards (401).
+      description: |
+        Deletes only the caller's account. Its token can no longer be used afterwards (401).
       security:
         - bearerAuth: []
       responses:
@@ -572,16 +627,14 @@ paths:
 
   /users/{id}:
     parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-        description: ID of the user. An invalid ID gives 404.
+      - $ref: "#/components/parameters/UserId"
     get:
       tags: [Users]
       summary: Get the public profile of a user
-      description: Never includes the `email` or the `role`.
+      description: |
+        Any authenticated user can read it. Never includes the `email` or the `role`.
+        There is no `PATCH` or `DELETE` on this path: a user changes only their own
+        account, through `/users/me`.
       security:
         - bearerAuth: []
       responses:
@@ -590,25 +643,17 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  _id:
-                    type: string
-                    example: 6650f1c2a1b2c3d4e5f60001
-                  username:
-                    type: string
-                    example: alice_42
-                  firstname:
-                    type: string
-                  lastname:
-                    type: string
-                  createdAt:
-                    type: string
-                    format: date-time
+                $ref: "#/components/schemas/PublicUser"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          $ref: "#/components/responses/NotFound"
+          description: No user with this ID, or invalid ID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                message: User not found
 
   /uploads/signature:
     post:
