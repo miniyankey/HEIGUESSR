@@ -11,6 +11,7 @@ import { paginationHeaders } from "./middlewares/pagination.js";
 import authRouter from "./routes/auth.js";
 import floorsRouter from "./routes/floors.js";
 import gamesRouter from "./routes/games.js";
+import guessesRouter from "./routes/guesses.js";
 import spotsRouter from "./routes/spots.js";
 import uploadsRouter from "./routes/uploads.js";
 import usersRouter from "./routes/users.js";
@@ -47,6 +48,8 @@ const apiRouter = express.Router();
 apiRouter.use("/auth", authRouter);
 apiRouter.use("/floors", floorsRouter);
 apiRouter.use("/games", gamesRouter);
+// Nested resource: the guesses of a game (/games/:id/guesses)
+apiRouter.use("/games/:id/guesses", guessesRouter);
 apiRouter.use("/spots", spotsRouter);
 apiRouter.use("/uploads", uploadsRouter);
 apiRouter.use("/users", usersRouter);
