@@ -325,7 +325,7 @@ components:
           default: 5
           description: Number of rounds of the game
 
-    Game:
+    GameBase:
       type: object
       properties:
         _id:
@@ -342,12 +342,6 @@ components:
         host:
           type: string
           description: ID of the creator
-        players:
-          type: array
-          description: IDs of the players, host included
-          maxItems: 8
-          items:
-            type: string
         roundCount:
           type: integer
           minimum: 1
@@ -363,11 +357,34 @@ components:
           type: string
           format: date-time
 
-    GameDetails:
+    Game:
       allOf:
-        - $ref: "#/components/schemas/Game"
+        - $ref: "#/components/schemas/GameBase"
         - type: object
           properties:
+            players:
+              type: array
+              description: IDs of the players, host included
+              maxItems: 8
+              items:
+                type: string
+
+    GameDetails:
+      allOf:
+        - $ref: "#/components/schemas/GameBase"
+        - type: object
+          properties:
+            players:
+              type: array
+              description: Players in the order they joined, host included. Only their username is shown.
+              maxItems: 8
+              items:
+                type: object
+                properties:
+                  _id:
+                    type: string
+                  username:
+                    type: string
             currentSpot:
               type: object
               nullable: true
