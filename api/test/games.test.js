@@ -5,7 +5,16 @@ import supertest from "supertest";
 import app from "../app.js";
 import Floor from "../models/floor.js";
 import Spot from "../models/spot.js";
-import { authHeader, createAdmin, createGame, createUpload, createUser, useTestDatabase } from "./helpers.js";
+import Game from "../models/game.js";
+import {
+  authHeader,
+  createAdmin,
+  createGame,
+  createSpots,
+  createUpload,
+  createUser,
+  useTestDatabase,
+} from "./helpers.js";
 
 useTestDatabase();
 
@@ -239,5 +248,220 @@ describe("GET /games/:id", () => {
     const game = await createGame(host);
 
     await supertest(app).get(`${GAMES}/${game.id}`).expect(401);
+  });
+});
+
+describe("PATCH /games/:id (start)", () => {
+  it("starts the game with roundCount distinct spots drawn at random", async () => {
+    const spots = await createSpots(5);
+    const game = await createGame(host, { players: [host.id, player.id], roundCount: 3 });
+
+    const res = await supertest(app)
+      .patch(`${GAMES}/${game.id}`)
+      .set(authHeader(host))
+      .send({ status: "playing" })
+      .expect(200)
+      .expect("Content-Type", /json/);
+
+    assert.equal(res.body._id, game.id);
+    assert.equal(res.body.status, "playing");
+    assert.equal(res.body.currentRound, 0);
+    assert.equal(res.body.rounds, undefined);
+    assert.match(res.body.currentSpot.image.url, /^https:\/\//);
+
+    const saved = await Game.findById(game.id);
+    assert.equal(saved.status, "playing");
+    assert.equal(saved.rounds.length, 3);
+    const drawn = saved.rounds.map((round) => String(round.spot));
+    assert.equal(new Set(drawn).size, 3);
+    const existing = spots.map((spot) => spot.id);
+    assert.ok(drawn.every((id) => existing.includes(id)));
+    assert.ok(saved.rounds[0].startedAt instanceof Date);
+    assert.equal(saved.rounds[1].startedAt, undefined);
+  });
+
+  it("uses every spot when there are exactly roundCount spots", async () => {
+    const spots = await createSpots(2);
+    const game = await createGame(host, { roundCount: 2 });
+
+    await supertest(app).patch(`${GAMES}/${game.id}`).set(authHeader(host)).send({ status: "playing" }).expect(200);
+
+    const saved = await Game.findById(game.id);
+    const drawn = saved.rounds.map((round) => String(round.spot)).sort();
+    assert.deepEqual(drawn, spots.map((spot) => spot.id).sort());
+  });
+
+  it("never sends the position of the spots", async () => {
+    await createSpots(3);
+    const game = await createGame(host, { roundCount: 3 });
+
+    const res = await supertest(app)
+      .patch(`${GAMES}/${game.id}`)
+      .set(authHeader(host))
+      .send({ status: "playing" })
+      .expect(200);
+
+    const json = JSON.stringify(res.body);
+    assert.ok(!json.includes("position"));
+    assert.ok(!json.includes("Spot 1"));
+  });
+
+  it("ignores the other fields of the body", async () => {
+    await createSpots(2);
+    const game = await createGame(host, { roundCount: 2, players: [host.id, player.id] });
+
+    const res = await supertest(app)
+      .patch(`${GAMES}/${game.id}`)
+      .set(authHeader(host))
+      .send({ status: "playing", roundCount: 1, currentRound: 1, host: player.id, code: "AAAAAA" })
+      .expect(200);
+
+    assert.equal(res.body.roundCount, 2);
+    assert.equal(res.body.currentRound, 0);
+    assert.equal(res.body.host, host.id);
+    assert.equal(res.body.code, game.code);
+  });
+
+  it("returns 403 when the caller is a player but not the host", async () => {
+    await createSpots(2);
+    const game = await createGame(host, { roundCount: 2, players: [host.id, player.id] });
+
+    const res = await supertest(app)
+      .patch(`${GAMES}/${game.id}`)
+      .set(authHeader(player))
+      .send({ status: "playing" })
+      .expect(403);
+
+    assert.equal(res.body.message, "Only the host can perform this operation");
+    assert.equal((await Game.findById(game.id)).status, "waiting");
+  });
+
+  it("returns 403 when the caller is not in the game", async () => {
+    const game = await createGame(host);
+
+    await supertest(app).patch(`${GAMES}/${game.id}`).set(authHeader(player)).send({ status: "playing" }).expect(403);
+  });
+
+  it("returns 409 when the game has already started", async () => {
+    const [spot] = await createSpots(1);
+    const game = await createGame(host, { roundCount: 1, status: "playing", rounds: [{ spot: spot.id }] });
+
+    const res = await supertest(app)
+      .patch(`${GAMES}/${game.id}`)
+      .set(authHeader(host))
+      .send({ status: "playing" })
+      .expect(409);
+
+    assert.equal(res.body.message, "The game has already started");
+  });
+
+  it("returns 409 when the game is finished", async () => {
+    await createSpots(1);
+    const game = await createGame(host, { roundCount: 1, status: "finished" });
+
+    await supertest(app).patch(`${GAMES}/${game.id}`).set(authHeader(host)).send({ status: "playing" }).expect(409);
+  });
+
+  it("returns 409 when there are fewer spots than rounds", async () => {
+    await createSpots(2);
+    const game = await createGame(host, { roundCount: 3 });
+
+    const res = await supertest(app)
+      .patch(`${GAMES}/${game.id}`)
+      .set(authHeader(host))
+      .send({ status: "playing" })
+      .expect(409);
+
+    assert.equal(res.body.message, "Not enough spots for 3 rounds (2 available)");
+    const saved = await Game.findById(game.id);
+    assert.equal(saved.status, "waiting");
+    assert.equal(saved.rounds.length, 0);
+  });
+
+  for (const status of [undefined, "waiting", "finished", "started"]) {
+    it(`returns 422 when status is ${status ?? "missing"}`, async () => {
+      await createSpots(1);
+      const game = await createGame(host, { roundCount: 1 });
+
+      const res = await supertest(app)
+        .patch(`${GAMES}/${game.id}`)
+        .set(authHeader(host))
+        .send(status === undefined ? {} : { status })
+        .expect(422);
+
+      assert.equal(res.body.message, "Validation failed");
+      assert.equal(res.body.errors.status, "Status can only be set to playing (start the game)");
+      assert.equal((await Game.findById(game.id)).status, "waiting");
+    });
+  }
+
+  it("returns 404 for an unknown game", async () => {
+    await supertest(app).patch(`${GAMES}/${unknownId()}`).set(authHeader(host)).send({ status: "playing" }).expect(404);
+  });
+
+  it("returns 404 for an invalid id", async () => {
+    await supertest(app).patch(`${GAMES}/not-an-id`).set(authHeader(host)).send({ status: "playing" }).expect(404);
+  });
+
+  it("returns 401 without a token", async () => {
+    const game = await createGame(host);
+
+    await supertest(app).patch(`${GAMES}/${game.id}`).send({ status: "playing" }).expect(401);
+  });
+});
+
+describe("DELETE /games/:id", () => {
+  it("deletes a waiting game of the host", async () => {
+    const game = await createGame(host, { players: [host.id, player.id] });
+    const other = await createGame(player);
+
+    const res = await supertest(app).delete(`${GAMES}/${game.id}`).set(authHeader(host)).expect(204);
+
+    assert.equal(res.text, "");
+    assert.equal(await Game.findById(game.id), null);
+    assert.ok(await Game.findById(other.id));
+  });
+
+  it("returns 403 when the caller is a player but not the host", async () => {
+    const game = await createGame(host, { players: [host.id, player.id] });
+
+    const res = await supertest(app).delete(`${GAMES}/${game.id}`).set(authHeader(player)).expect(403);
+
+    assert.equal(res.body.message, "Only the host can perform this operation");
+    assert.ok(await Game.findById(game.id));
+  });
+
+  it("returns 403 when the caller is not in the game", async () => {
+    const game = await createGame(host);
+
+    await supertest(app).delete(`${GAMES}/${game.id}`).set(authHeader(player)).expect(403);
+
+    assert.ok(await Game.findById(game.id));
+  });
+
+  for (const status of ["playing", "finished"]) {
+    it(`returns 409 when the game is ${status}`, async () => {
+      const game = await createGame(host, { status });
+
+      const res = await supertest(app).delete(`${GAMES}/${game.id}`).set(authHeader(host)).expect(409);
+
+      assert.equal(res.body.message, "Only a game that has not started can be deleted");
+      assert.ok(await Game.findById(game.id));
+    });
+  }
+
+  it("returns 404 for an unknown game", async () => {
+    await supertest(app).delete(`${GAMES}/${unknownId()}`).set(authHeader(host)).expect(404);
+  });
+
+  it("returns 404 for an invalid id", async () => {
+    await supertest(app).delete(`${GAMES}/not-an-id`).set(authHeader(host)).expect(404);
+  });
+
+  it("returns 401 without a token", async () => {
+    const game = await createGame(host);
+
+    await supertest(app).delete(`${GAMES}/${game.id}`).expect(401);
+    assert.ok(await Game.findById(game.id));
   });
 });
