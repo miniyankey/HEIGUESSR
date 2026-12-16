@@ -1,0 +1,75 @@
+/*
+ * Design tokens of HEIGUESSR, copied from the Figma file
+ * ("Maquette V1" > "Spécifications · design tokens", variables and styles).
+ * Names follow Figma (color/primaire -> --color-primaire) so designers and
+ * developers talk about the same values. Use these variables instead of raw
+ * values in components.
+ */
+:root {
+  /* Colors */
+  --color-primaire: #e0487f; /* Main action */
+  --color-secondaire: #ef88b5; /* Stickers, disabled */
+  --color-fond: #f4aed6; /* Screen background */
+  --color-noir: #000000; /* Text, outlines, navigation */
+  --color-blanc: #ffffff; /* Cards, buttons */
+  --color-neutre: #f8f8f8; /* Floor plans, documentation */
+
+  /* Spacing: screen margins 16, gap between elements 16, between filters 8,
+     inside a card 16 */
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-48: 48px;
+
+  /* Corner radius */
+  --radius-8: 8px; /* Stickers */
+  --radius-16: 16px; /* Fields */
+  --radius-24: 24px; /* Cards, modals */
+  --radius-full: 999px; /* Buttons, filters, navigation */
+
+  /* Outlines: every card, field and button has a 2px black border */
+  --border-width: 2px;
+  --border: var(--border-width) solid var(--color-noir);
+
+  /* Effects */
+  --shadow-bouton: 0 3px 0 var(--color-noir); /* Ombre/Bouton */
+
+  /* Typography. Target font: Futura 100 (licensed), Jost until then */
+  --font-family: 'Futura 100', 'Jost', system-ui, sans-serif;
+  --font-weight-medium: 500;
+  --font-weight-demibold: 600;
+  --font-weight-bold: 700;
+
+  /* Text styles: size / line height / letter spacing */
+  --wordmark-xl: var(--font-weight-bold) 64px / 60px var(--font-family);
+  --wordmark-xl-tracking: -2.4px;
+  --wordmark-s: var(--font-weight-bold) 24px / 24px var(--font-family);
+  --wordmark-s-tracking: -0.8px;
+  --titre-xl: var(--font-weight-bold) 50px / 50px var(--font-family);
+  --titre-xl-tracking: -1.8px;
+  --titre-l: var(--font-weight-bold) 36px / 38px var(--font-family);
+  --titre-l-tracking: -1.2px;
+  --titre-m: var(--font-weight-bold) 24px / 28px var(--font-family);
+  --titre-m-tracking: -0.4px;
+  --chiffre-xxl: var(--font-weight-bold) 72px / 72px var(--font-family);
+  --chiffre-xxl-tracking: -2.5px;
+  --chiffre-l: var(--font-weight-bold) 40px / 40px var(--font-family);
+  --chiffre-l-tracking: -1.2px;
+  --texte-l: var(--font-weight-medium) 18px / 24px var(--font-family);
+  --texte-m: var(--font-weight-medium) 16px / 22px var(--font-family);
+  --texte-m-gras: var(--font-weight-demibold) 16px / 22px var(--font-family);
+  --texte-s: var(--font-weight-medium) 14px / 18px var(--font-family);
+  --bouton-l: var(--font-weight-bold) 20px / 24px var(--font-family);
+  --bouton-m: var(--font-weight-bold) 16px / 20px var(--font-family);
+  --etiquette: var(--font-weight-demibold) 12px / 14px var(--font-family);
+  --etiquette-tracking: 0.6px;
+
+  /* UX rules */
+  --touch-target: 44px; /* Minimum size of anything tappable */
+  --button-height: 56px;
+  --nav-height: 64px; /* Navigation bar, without its bottom margin */
+}

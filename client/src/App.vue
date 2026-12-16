@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
+import NavBar from '@/components/NavBar.vue'
 import { useHashRoute } from '@/composable/useHashRoute.js'
 import { goTo } from '@/utils/navigation.js'
 import { isAdmin, isLoggedIn, loadUser, logout, session } from '@/store/useSession.js'
@@ -18,6 +19,11 @@ const redirect = computed(() => {
   if (access === 'admin' && !isAdmin.value) return '#home'
   return null
 })
+
+// Hidden when logged out and during a game (routes with hideNav)
+const showNav = computed(
+  () => ready.value && !redirect.value && isLoggedIn.value && !currentRoute.value.hideNav,
+)
 
 watch([redirect, ready], () => {
   if (ready.value && redirect.value) {
@@ -39,31 +45,21 @@ onMounted(async () => {
 </script>
 
 <template>
-  <header>
-    <h1><a href="#home">HEIGUESSR</a></h1>
-    <nav v-if="isLoggedIn" class="actions">
-      <a href="#home">Accueil</a>
-      <a href="#games">Parties</a>
-      <a href="#profile">Profil</a>
-      <a v-if="isAdmin" href="#admin">Admin</a>
-      <button type="button" @click="logout">Déconnexion ({{ session.user?.username }})</button>
-    </nav>
-  </header>
-  <main v-if="ready && !redirect">
+  <main v-if="ready && !redirect" :class="{ 'with-nav': showNav }">
     <component :is="currentComponent" :key="currentRoute.hash" />
   </main>
+  <NavBar v-if="showNav" :current-route="currentRoute" :is-admin="isAdmin" />
 </template>
 
 <style>
-body {
+main {
   max-width: 1000px;
   margin: 0 auto;
-  padding: 1rem;
-  font-family: system-ui, sans-serif;
+  padding: var(--space-16);
 }
-h1 a {
-  color: inherit;
-  text-decoration: none;
+/* Keeps the end of the page visible above the floating navigation bar */
+main.with-nav {
+  padding-bottom: calc(var(--nav-height) + var(--space-24) * 2);
 }
 form {
   display: flex;
@@ -84,7 +80,7 @@ label {
   margin: 1rem 0;
 }
 .error {
-  color: crimson;
+  color: var(--color-primaire);
 }
 table {
   border-collapse: collapse;
