@@ -33,6 +33,8 @@ info:
     | --- | --- | --- |
     | `game.started` | `PATCH /games/{id}` | `game`: the game as returned by `GET /games/{id}` (picture of round 1, never the answer) |
     | `game.deleted` | `DELETE /games/{id}` | none. The channel is closed afterwards |
+    | `player.joined` | `POST /games/{id}/players` | `playerId`: the player who joined (they may now subscribe) |
+    | `player.left` | `DELETE /games/{id}/players/{userId}` | `playerId`: the player who left or was removed (they can no longer subscribe) |
 
 servers:
   - url: http://localhost:3000/api/v1
@@ -1270,3 +1272,155 @@ paths:
                 $ref: "#/components/schemas/Error"
               example:
                 message: Only a game that has not started can be deleted
+
+  /games/{id}/players:
+    parameters:
+      - $ref: "#/components/parameters/GameId"
+    post:
+      tags: [Games]
+      summary: Join a game
+      description: |
+        Adds the caller to a `waiting` game, with its invitation `code` (find the game first
+        with `GET /games?code=`). The caller is always the player added: any other field of the
+        body is ignored. A game has at most 8 players. Publishes `player.joined` on the game's
+        WebSocket channel; the new player may then subscribe to it.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  description: Invitation code of the game, 6 characters A-Z and 0-9 (case insensitive)
+                  example: K7Q2ZP
+      responses:
+        "201":
+          description: The caller joined the game. Returns the game with its new list of players.
+          headers:
+            Location:
+              description: URL of the caller in the players of the game
+              schema:
+                type: string
+                example: /api/v1/games/665f1c2e9b1d8a0012a4c3d1/players/665f1c2e9b1d8a0012a4c3b2
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Game"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The code does not match the game's invitation code.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                message: Invalid invitation code
+        "404":
+          $ref: "#/components/responses/GameNotFound"
+        "409":
+          description: The game has started or is finished, the caller already plays it, or it is full.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                started:
+                  summary: Game already started
+                  value:
+                    message: The game has already started
+                alreadyPlayer:
+                  summary: Caller already in the game
+                  value:
+                    message: You are already a player of this game
+                full:
+                  summary: 8 players already
+                  value:
+                    message: The game is full
+        "422":
+          description: "`code` is missing."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+              example:
+                message: Validation failed
+                errors:
+                  code: Code is required
+
+  /games/{id}/players/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/GameId"
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ID of the player to remove. A player removes themselves to leave the game.
+    delete:
+      tags: [Games]
+      summary: Leave a game, or remove a player
+      description: |
+        A player leaves the game with their own ID; **the host** may also remove another player.
+        Allowed while the game is `waiting` or `playing` (the other players go on without the
+        player who left; only the remaining players are expected to answer the next rounds).
+        The host cannot leave: they delete the game instead. A finished game keeps its players.
+        Publishes `player.left` on the game's WebSocket channel; the removed player can no longer
+        subscribe to it.
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: The player left the game. No body.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The caller is not a player of this game, or is not the host and tries to remove someone else.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                notPlayer:
+                  summary: Caller not in the game
+                  value:
+                    message: You are not a player of this game
+                notHost:
+                  summary: A player removes another player
+                  value:
+                    message: Only the host can remove another player
+        "404":
+          description: No game with this ID, or `userId` is not a player of the game.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                game:
+                  summary: Unknown game
+                  value:
+                    message: Game not found
+                player:
+                  summary: Not a player of the game
+                  value:
+                    message: Player not found in this game
+        "409":
+          description: The host tries to leave, or the game is finished.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                host:
+                  summary: The host cannot leave
+                  value:
+                    message: "The host cannot leave the game: delete it instead"
+                finished:
+                  summary: Game finished
+                  value:
+                    message: The game is finished

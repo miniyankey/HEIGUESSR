@@ -5,7 +5,7 @@ import supertest from "supertest";
 import app from "../app.js";
 import Floor from "../models/floor.js";
 import Spot from "../models/spot.js";
-import Game from "../models/game.js";
+import Game, { MAX_PLAYERS } from "../models/game.js";
 import {
   authHeader,
   createAdmin,
@@ -463,5 +463,216 @@ describe("DELETE /games/:id", () => {
 
     await supertest(app).delete(`${GAMES}/${game.id}`).expect(401);
     assert.ok(await Game.findById(game.id));
+  });
+});
+
+describe("POST /games/:id/players (join)", () => {
+  const playersUrl = (game) => `${GAMES}/${game.id}/players`;
+
+  it("adds the caller to a waiting game", async () => {
+    const game = await createGame(host);
+
+    const res = await supertest(app)
+      .post(playersUrl(game))
+      .set(authHeader(player))
+      .send({ code: game.code })
+      .expect(201)
+      .expect("Content-Type", /json/);
+
+    assert.equal(res.headers.location, `${playersUrl(game)}/${player.id}`);
+    assert.deepEqual(res.body.players, [host.id, player.id]);
+    assert.equal(res.body.rounds, undefined);
+    assert.deepEqual((await Game.findById(game.id)).players.map(String), [host.id, player.id]);
+  });
+
+  it("accepts the code in lowercase", async () => {
+    const game = await createGame(host);
+
+    await supertest(app)
+      .post(playersUrl(game))
+      .set(authHeader(player))
+      .send({ code: game.code.toLowerCase() })
+      .expect(201);
+  });
+
+  it("always adds the caller, never a player sent in the body", async () => {
+    const game = await createGame(host);
+    const other = await createUser();
+
+    const res = await supertest(app)
+      .post(playersUrl(game))
+      .set(authHeader(player))
+      .send({ code: game.code, player: other.id, players: [other.id] })
+      .expect(201);
+
+    assert.deepEqual(res.body.players, [host.id, player.id]);
+  });
+
+  it("returns 422 when the code is missing", async () => {
+    const game = await createGame(host);
+
+    const res = await supertest(app).post(playersUrl(game)).set(authHeader(player)).send({}).expect(422);
+
+    assert.deepEqual(res.body.errors, { code: "Code is required" });
+  });
+
+  it("returns 403 for a wrong invitation code", async () => {
+    const game = await createGame(host, { code: "AAAAAA" });
+
+    const res = await supertest(app)
+      .post(playersUrl(game))
+      .set(authHeader(player))
+      .send({ code: "BBBBBB" })
+      .expect(403);
+
+    assert.equal(res.body.message, "Invalid invitation code");
+    assert.deepEqual((await Game.findById(game.id)).players.map(String), [host.id]);
+  });
+
+  it("returns 409 when the game has already started", async () => {
+    const game = await createGame(host, { status: "playing" });
+
+    const res = await supertest(app)
+      .post(playersUrl(game))
+      .set(authHeader(player))
+      .send({ code: game.code })
+      .expect(409);
+
+    assert.equal(res.body.message, "The game has already started");
+  });
+
+  it("returns 409 when the caller is already a player", async () => {
+    const game = await createGame(host);
+
+    const res = await supertest(app)
+      .post(playersUrl(game))
+      .set(authHeader(host))
+      .send({ code: game.code })
+      .expect(409);
+
+    assert.equal(res.body.message, "You are already a player of this game");
+  });
+
+  it(`returns 409 when the game already has ${MAX_PLAYERS} players`, async () => {
+    const others = [];
+    for (let index = 1; index < MAX_PLAYERS; index += 1) {
+      others.push(await createUser());
+    }
+    const game = await createGame(host, { players: [host.id, ...others.map((user) => user.id)] });
+
+    const res = await supertest(app)
+      .post(playersUrl(game))
+      .set(authHeader(player))
+      .send({ code: game.code })
+      .expect(409);
+
+    assert.equal(res.body.message, "The game is full");
+    assert.equal((await Game.findById(game.id)).players.length, MAX_PLAYERS);
+  });
+
+  it("returns 404 for an unknown game", async () => {
+    await supertest(app)
+      .post(`${GAMES}/${unknownId()}/players`)
+      .set(authHeader(player))
+      .send({ code: "ABC123" })
+      .expect(404);
+  });
+
+  it("returns 401 without a token", async () => {
+    const game = await createGame(host);
+
+    await supertest(app).post(playersUrl(game)).send({ code: game.code }).expect(401);
+  });
+});
+
+describe("DELETE /games/:id/players/:userId (leave or remove)", () => {
+  const playerUrl = (game, user) => `${GAMES}/${game.id}/players/${user.id ?? user}`;
+  const playersOf = async (game) => (await Game.findById(game.id)).players.map(String);
+
+  it("lets a player leave a waiting game", async () => {
+    const game = await createGame(host, { players: [host.id, player.id] });
+
+    const res = await supertest(app).delete(playerUrl(game, player)).set(authHeader(player)).expect(204);
+
+    assert.equal(res.text, "");
+    assert.deepEqual(await playersOf(game), [host.id]);
+  });
+
+  it("lets a player leave a game in progress", async () => {
+    const game = await createGame(host, { players: [host.id, player.id], status: "playing" });
+
+    await supertest(app).delete(playerUrl(game, player)).set(authHeader(player)).expect(204);
+
+    assert.deepEqual(await playersOf(game), [host.id]);
+  });
+
+  it("lets the host remove a player", async () => {
+    const game = await createGame(host, { players: [host.id, player.id] });
+
+    await supertest(app).delete(playerUrl(game, player)).set(authHeader(host)).expect(204);
+
+    assert.deepEqual(await playersOf(game), [host.id]);
+  });
+
+  it("returns 403 when a player tries to remove another player", async () => {
+    const other = await createUser();
+    const game = await createGame(host, { players: [host.id, player.id, other.id] });
+
+    const res = await supertest(app).delete(playerUrl(game, other)).set(authHeader(player)).expect(403);
+
+    assert.equal(res.body.message, "Only the host can remove another player");
+    assert.deepEqual(await playersOf(game), [host.id, player.id, other.id]);
+  });
+
+  it("returns 403 when the caller is not in the game", async () => {
+    const game = await createGame(host, { players: [host.id, player.id] });
+    const outsider = await createUser();
+
+    await supertest(app).delete(playerUrl(game, player)).set(authHeader(outsider)).expect(403);
+  });
+
+  it("returns 404 when the user is not a player of the game", async () => {
+    const game = await createGame(host);
+
+    const res = await supertest(app).delete(playerUrl(game, unknownId())).set(authHeader(host)).expect(404);
+
+    assert.equal(res.body.message, "Player not found in this game");
+  });
+
+  it("returns 404 for an invalid user id", async () => {
+    const game = await createGame(host);
+
+    await supertest(app).delete(playerUrl(game, "not-an-id")).set(authHeader(host)).expect(404);
+  });
+
+  it("returns 409 when the host tries to leave", async () => {
+    const game = await createGame(host, { players: [host.id, player.id] });
+
+    const res = await supertest(app).delete(playerUrl(game, host)).set(authHeader(host)).expect(409);
+
+    assert.equal(res.body.message, "The host cannot leave the game: delete it instead");
+    assert.deepEqual(await playersOf(game), [host.id, player.id]);
+  });
+
+  it("returns 409 when the game is finished", async () => {
+    const game = await createGame(host, { players: [host.id, player.id], status: "finished" });
+
+    const res = await supertest(app).delete(playerUrl(game, player)).set(authHeader(player)).expect(409);
+
+    assert.equal(res.body.message, "The game is finished");
+    assert.deepEqual(await playersOf(game), [host.id, player.id]);
+  });
+
+  it("returns 404 for an unknown game", async () => {
+    await supertest(app)
+      .delete(`${GAMES}/${unknownId()}/players/${player.id}`)
+      .set(authHeader(player))
+      .expect(404);
+  });
+
+  it("returns 401 without a token", async () => {
+    const game = await createGame(host, { players: [host.id, player.id] });
+
+    await supertest(app).delete(playerUrl(game, player)).expect(401);
   });
 });
