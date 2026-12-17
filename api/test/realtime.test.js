@@ -137,6 +137,43 @@ describe("Game channels", () => {
     assert.ok(!JSON.stringify(message).includes("position"));
   });
 
+  it("sends player.joined to the players and lets the new player subscribe", async (t) => {
+    const host = await createUser();
+    const newcomer = await createUser();
+    const game = await createGame(host);
+    openGameChannel(game);
+    const hostClient = await connect(t, tokenFor(host));
+    const { nextMessage } = await subscribeForNextMessage(hostClient, gameChannel(game.id));
+
+    await supertest(app)
+      .post(`/api/v1/games/${game.id}/players`)
+      .set(authHeader(newcomer))
+      .send({ code: game.code })
+      .expect(201);
+
+    assert.deepEqual(await nextMessage, { type: "player.joined", gameId: game.id, playerId: newcomer.id });
+    const newcomerClient = await connect(t, tokenFor(newcomer));
+    assert.equal(await newcomerClient.sub(gameChannel(game.id), () => {}), "Subscribed");
+  });
+
+  it("sends player.left to the players and no longer lets the removed player subscribe", async (t) => {
+    const host = await createUser();
+    const player = await createUser();
+    const game = await createGame(host, { players: [host.id, player.id] });
+    openGameChannel(game);
+    const hostClient = await connect(t, tokenFor(host));
+    const { nextMessage } = await subscribeForNextMessage(hostClient, gameChannel(game.id));
+
+    await supertest(app)
+      .delete(`/api/v1/games/${game.id}/players/${player.id}`)
+      .set(authHeader(host))
+      .expect(204);
+
+    assert.deepEqual(await nextMessage, { type: "player.left", gameId: game.id, playerId: player.id });
+    const removedClient = await connect(t, tokenFor(player));
+    await assert.rejects(removedClient.sub(gameChannel(game.id), () => {}), /Subscription denied/);
+  });
+
   it("sends game.deleted to the players, then closes the channel", async (t) => {
     const host = await createUser();
     const player = await createUser();
