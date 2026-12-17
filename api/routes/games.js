@@ -111,6 +111,41 @@ router.post("/:id/players", loadGame, async (req, res) => {
     .send(withoutRounds(game));
 });
 
+// Leaves a game (any player, for themselves) or removes a player from it (the
+// host). The host cannot leave: they delete the game instead. A player may leave
+// a game in progress; a finished game keeps its players (history).
+router.delete("/:id/players/:userId", loadGame, requireGamePlayer, async (req, res) => {
+  const { game } = req;
+  const { userId } = req.params;
+  if (userId !== req.currentUserId && !game.isHost(req.currentUserId)) {
+    throw createError(403, "Only the host can remove another player");
+  }
+  if (!game.hasPlayer(userId)) {
+    throw createError(404, "Player not found in this game");
+  }
+  if (game.isHost(userId)) {
+    throw createError(409, "The host cannot leave the game: delete it instead");
+  }
+  if (game.status === "finished") {
+    throw createError(409, "The game is finished");
+  }
+
+  // Atomic, like joining: the game may have finished since it was loaded
+  const updated = await Game.findOneAndUpdate(
+    { _id: game._id, status: { $ne: "finished" }, players: userId },
+    { $pull: { players: userId } },
+    { returnDocument: "after" },
+  );
+  if (!updated) {
+    throw createError(409, "The game is finished or the player has already left");
+  }
+
+  // The removed player can no longer subscribe to the game channel
+  openGameChannel(updated);
+  publishGameEvent(updated, "player.left", { playerId: userId });
+  res.sendStatus(204);
+});
+
 // Same response shape as a Mongoose validation error (422 { message, errors })
 function invalidField(path, message) {
   const error = new mongoose.Error.ValidationError();
